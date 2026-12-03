@@ -1,0 +1,42 @@
+{
+  "id": "root",
+  "name": "Session root",
+  "root": {
+    "id": "r",
+    "title": "Session",
+    "text": "The default session flow. This is a scaffold, not a skill: understand, explore, align, then load the guidance you need.",
+    "children": [
+      {
+        "id": "r1",
+        "title": "Understand the request",
+        "text": "Before acting, restate the request in one or two sentences: what is asked, for whom, and what 'done' would look like. Name anything you would have to assume.",
+        "title_zh": "理解请求",
+        "text_zh": "动手前，用一两句话复述请求：做什么、给谁、做到什么算完。列出你必须假设的东西。"
+      },
+      {
+        "id": "r2",
+        "title": "Explore the existing environment",
+        "text": "Check what already exists before designing: repository state, conventions, prior art, and the tools available. Record facts, not impressions.",
+        "title_zh": "探索现有环境",
+        "text_zh": "设计前先查已有什么：仓库状态、约定、先例、可用工具。记录事实，而不是印象。"
+      },
+      {
+        "id": "r3",
+        "title": "Align with the user",
+        "text": "Put the goal, acceptance and boundaries in front of the user. If the user gave a default, confirm it; otherwise ask the smallest question that changes the design.",
+        "title_zh": "和用户对齐",
+        "text_zh": "把目标、验收和边界摆到用户面前。用户给了默认值就确认；否则只问最小但会改变设计的问题。"
+      },
+      {
+        "id": "r4",
+        "title": "Load a subtree",
+        "text": "Load the subtree that matches the work: requirements, planning, verification, tdd, debugging, code-review. Guidance arrives when it is needed, not all at once.",
+        "title_zh": "载入子树",
+        "text_zh": "载入与当前工作匹配的子树：需求、计划、验证、TDD、调试、代码评审。指引在用得到时才到，不是一次性全给。"
+      }
+    ],
+    "title_zh": "会话",
+    "text_zh": "默认会话流程。这是脚手架，不是技能：先理解、再探索、再对齐，然后按需载入指引。"
+  },
+  "name_zh": "会话根"
+}

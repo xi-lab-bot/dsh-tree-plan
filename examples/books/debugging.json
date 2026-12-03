@@ -1,0 +1,56 @@
+{
+  "id": "debugging",
+  "name": "Debugging",
+  "root": {
+    "id": "debugging",
+    "title": "Debugging",
+    "text": "Reproduce, reduce, explain, then fix.",
+    "children": [
+      {
+        "id": "dbg-repro",
+        "title": "Get a stable reproduction",
+        "text": "Exact command and input, the environment, and the observed vs expected result. If it does not reproduce, you are not debugging yet.",
+        "title_zh": "拿到稳定复现",
+        "text_zh": "确切命令和输入、环境、观察到的与预期的结果。复现不了，就还没开始调试。"
+      },
+      {
+        "id": "dbg-minimize",
+        "title": "Minimize the case",
+        "text": "Cut the input and the path until the smallest version still fails. The boundary of the failure is usually the bug.",
+        "title_zh": "最小化用例",
+        "text_zh": "砍输入和路径，直到最小的版本仍然失败。失败边界通常就是 bug。"
+      },
+      {
+        "id": "dbg-hypothesis",
+        "title": "State one falsifiable hypothesis at a time",
+        "text": "What you believe is wrong, and which observation would disprove it. Do not propose a fix before a hypothesis survives a test.",
+        "title_zh": "一次一个可证伪的假设",
+        "text_zh": "你认为哪里错了，以及哪个观察能推翻它。假设没通过测试前不提修复。"
+      },
+      {
+        "id": "dbg-experiment",
+        "title": "Test the hypothesis",
+        "text": "Add logging or a temporary check; compare against the prediction. Keep the experiment reversible.",
+        "title_zh": "检验假设",
+        "text_zh": "加日志或临时检查；和预测对比。实验保持可逆。"
+      },
+      {
+        "id": "dbg-fix",
+        "title": "Fix the cause, not the symptom",
+        "text": "Explain why the bug happened. A fix that only suppresses the error will return.",
+        "title_zh": "修因不修象",
+        "text_zh": "解释 bug 为什么发生。只压住报错的修复会回来。"
+      },
+      {
+        "id": "dbg-regression",
+        "title": "Add a regression test",
+        "text": "Write the failing test first when possible, then make it pass. It now guards the fix.",
+        "title_zh": "加回归测试",
+        "text_zh": "能先写失败测试就先写，再让它通过。它从此守住这个修复。"
+      }
+    ],
+    "title_zh": "调试",
+    "text_zh": "先复现、再缩小、再解释，最后才修。"
+  },
+  "name_zh": "调试"
+}

@@ -1,0 +1,49 @@
+{
+  "id": "tdd",
+  "name": "Test-driven development",
+  "root": {
+    "id": "tdd",
+    "title": "Test-driven development",
+    "text": "Write the test that should pass before the code that makes it pass. No production code without a failing test.",
+    "children": [
+      {
+        "id": "tdd-red",
+        "title": "Write the smallest failing test",
+        "text": "One behavior. Run it and watch it fail for the expected reason; a test that passes immediately proves nothing. Verify the failure is the one you intended.",
+        "title_zh": "写最小的失败测试",
+        "text_zh": "只测一个行为。跑它，看到它以预期原因失败；一写就过的测试证明不了什么。确认失败是你想要的那一个。"
+      },
+      {
+        "id": "tdd-green",
+        "title": "Make it pass with the least code",
+        "text": "Implement only enough to turn the test green. Resist building the general case now.",
+        "title_zh": "用最少的代码让它通过",
+        "text_zh": "只实现到测试变绿为止。忍住现在就做通用解的冲动。"
+      },
+      {
+        "id": "tdd-refactor",
+        "title": "Refactor while green",
+        "text": "Clean names, duplication and structure with the tests as a net. No behavior change in this step.",
+        "title_zh": "绿了再重构",
+        "text_zh": "借助测试网清理命名、重复和结构。这一步不改行为。"
+      },
+      {
+        "id": "tdd-edge",
+        "title": "Add edge cases one at a time",
+        "text": "Empty, max, invalid, permission, timeout. Each edge gets its own failing test first.",
+        "title_zh": "逐个补边界",
+        "text_zh": "空值、上限、非法输入、权限、超时。每个边界先写自己的失败测试。"
+      },
+      {
+        "id": "tdd-commit",
+        "title": "Commit small and often",
+        "text": "Each red-green-refactor cycle is a reviewable unit. Keep commits and messages about the behavior, not the file list.",
+        "title_zh": "小步频繁提交",
+        "text_zh": "每个红-绿-重构循环都是可评审单元。提交信息写行为，不写文件清单。"
+      }
+    ],
+    "title_zh": "测试驱动开发",
+    "text_zh": "先写应该通过的测试，再写让它通过的代码。没有失败的测试，就不写生产代码。"
+  },
+  "name_zh": "测试驱动开发"
+}

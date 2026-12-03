@@ -1,0 +1,55 @@
+{
+  "name": "dsh-tree-plan",
+  "version": "0.3.0",
+  "description": "Tree-structured execution plan plugin for DSH: positional guidance, completion-gated steps, reusable tree book.",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib/",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.19.0",
+    "dsh": ">=0.2.2-rc.1"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-llm": "*",
+    "@deepseek-ai/dsh-tools": "*"
+  },
+  "scripts": {
+    "check": "node --check index.js && node --check lib/state.js && node --check lib/view.js && node --check lib/book.js",
+    "test": "node --test test/*.test.mjs",
+    "doctor": "node scripts/doctor.js --dir examples/books"
+  },
+  "keywords": [
+    "dsh",
+    "plugin",
+    "agent",
+    "planning",
+    "tree"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xi-lab-bot/dsh-tree-plan.git"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
+      ],
+      "platform": "web"
+    }
+  }
+}

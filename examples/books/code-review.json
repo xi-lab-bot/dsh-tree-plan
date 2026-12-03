@@ -1,0 +1,49 @@
+{
+  "id": "code-review",
+  "name": "Code review",
+  "root": {
+    "id": "code-review",
+    "title": "Code review",
+    "text": "Review is about risk, not taste. Verify that the work meets the stated requirements before it merges; inspect the diff, not the agent's success report.",
+    "children": [
+      {
+        "id": "cr-scope",
+        "title": "Say what changed and why",
+        "text": "Small, coherent diffs with a stated purpose and risk. A 2000-line 'misc' diff will not be reviewed well.",
+        "title_zh": "说清改了什么、为什么",
+        "text_zh": "小而自洽的 diff，写明目的和风险。两千行的\"杂项\"diff 没法好好评审。"
+      },
+      {
+        "id": "cr-checks",
+        "title": "Review for correctness first",
+        "text": "Does it do what it claims? Are the tests meaningful? What breaks on error, empty, or concurrent input?",
+        "title_zh": "先审正确性",
+        "text_zh": "它做到了声称的事吗？测试有意义吗？错误、空、并发输入下会怎样？"
+      },
+      {
+        "id": "cr-surface",
+        "title": "Check scope and safety",
+        "text": "Unintended API changes, secrets, permissions, logging of private data, performance cliffs, migration paths.",
+        "title_zh": "检查范围与安全",
+        "text_zh": "意外的 API 变更、密钥、权限、隐私日志、性能悬崖、迁移路径。"
+      },
+      {
+        "id": "cr-respond",
+        "title": "Respond to every finding",
+        "text": "Fix it or explain why not; do not silently drop a comment. Re-run the checks after changes.",
+        "title_zh": "回应每条意见",
+        "text_zh": "修掉，或说明为什么不修；不要静默丢评论。改完重跑检查。"
+      },
+      {
+        "id": "cr-evidence",
+        "title": "Approve with evidence",
+        "text": "Approval means the checks were seen to pass and the risks are named. Otherwise request a change.",
+        "title_zh": "用证据批准",
+        "text_zh": "批准意味着你看到检查通过、风险被点名。否则就要求修改。"
+      }
+    ],
+    "title_zh": "代码评审",
+    "text_zh": "评审看风险，不看口味。合并前确认工作满足写明的需求；看 diff，不看 agent 的成功汇报。"
+  },
+  "name_zh": "代码评审"
+}

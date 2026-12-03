@@ -1,0 +1,49 @@
+{
+  "id": "verification",
+  "name": "Verification",
+  "root": {
+    "id": "verification",
+    "title": "Verification",
+    "text": "No completion claims without fresh verification evidence. Evidence before assertions, always.",
+    "children": [
+      {
+        "id": "ver-checks",
+        "title": "Identify the command, then run it",
+        "text": "Before claiming any status, identify the exact command that proves the claim. Run the full command fresh, read the full output and exit code, and only then make the claim. Previous runs, 'should pass' and partial checks are not evidence.",
+        "title_zh": "先确定命令，再运行",
+        "text_zh": "声称任何状态前，先确定能证明它的确切命令。完整跑一遍，读完整输出和退出码，再下结论。之前的运行、\"应该会过\"、部分检查都不算证据。"
+      },
+      {
+        "id": "ver-fresh",
+        "title": "Run them now, in a clean state",
+        "text": "Fresh build, clean data, from the documented entry point. A result from an earlier state or from memory is not evidence.",
+        "title_zh": "现在、在干净状态下跑",
+        "text_zh": "干净构建、干净数据、从文档写明的入口。旧状态或凭记忆的结果不算证据。"
+      },
+      {
+        "id": "ver-evidence",
+        "title": "Capture the evidence",
+        "text": "Save the command and its output, or the artifact and its location. A reviewer must be able to replay it.",
+        "title_zh": "留下证据",
+        "text_zh": "保存命令与输出，或产物与位置。评审者要能重放。"
+      },
+      {
+        "id": "ver-edges",
+        "title": "Exercise the edges",
+        "text": "Empty input, max input, invalid input, retry, timeout, permission denied. Happy-path-only is not verification.",
+        "title_zh": "跑到边界",
+        "text_zh": "空输入、上限、非法输入、重试、超时、拒绝权限。只走顺路不算验证。"
+      },
+      {
+        "id": "ver-honest",
+        "title": "Report what was not verified",
+        "text": "State the actual status with its evidence. If a step failed or was not run, say so. 'Not verified' must never be reported as 'pass'; a partial check proves nothing.",
+        "title_zh": "报告没验证的部分",
+        "text_zh": "如实写状态和证据。失败或没跑的步骤就说出来。\"未验证\"绝不能报成\"通过\"；部分检查证明不了什么。"
+      }
+    ],
+    "title_zh": "验证",
+    "text_zh": "没有新鲜的验证证据，就不作完成声明。先证据，后断言。"
+  },
+  "name_zh": "验证"
+}

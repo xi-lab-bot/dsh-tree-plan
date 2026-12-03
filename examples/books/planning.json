@@ -1,0 +1,56 @@
+{
+  "id": "planning",
+  "name": "Planning",
+  "root": {
+    "id": "planning",
+    "title": "Planning",
+    "text": "A plan is a sequence of small, verifiable actions, detailed enough that a stranger could execute it. Write it before touching code.",
+    "children": [
+      {
+        "id": "plan-goal",
+        "title": "State the goal and the acceptance",
+        "text": "Link the plan to the acceptance criteria. If a step does not move a criterion forward, cut it.",
+        "title_zh": "说清目标与验收",
+        "text_zh": "把计划挂到验收标准上。哪一步不推进任何一条标准，就删掉。"
+      },
+      {
+        "id": "plan-steps",
+        "title": "Break the work into steps you can verify",
+        "text": "Each step is one action, roughly 2-5 minutes: write the failing test, run it to see it fail, implement the minimum, run it green, commit. Give exact file paths, exact commands, and expected output - no TBD, TODO or 'add error handling' placeholders.",
+        "title_zh": "拆成可验证的步骤",
+        "text_zh": "每步一个动作，约 2–5 分钟：写失败测试、看到它失败、写最小实现、跑绿、提交。给准确路径、命令和预期输出——不写 TBD、TODO、\"补充错误处理\"这类占位。"
+      },
+      {
+        "id": "plan-deps",
+        "title": "Order by dependency and risk",
+        "text": "Unknowns and risky interfaces first. Parallel is the default; serialize only when one output feeds the next. Fold setup and scaffolding into the task whose deliverable needs them.",
+        "title_zh": "按依赖和风险排序",
+        "text_zh": "未知和高风险接口先做。默认并行；只有上一步产物是下一步输入时才串行。初始化与脚手架并入需要它的那个任务。"
+      },
+      {
+        "id": "plan-checkpoints",
+        "title": "Place checkpoints",
+        "text": "Decide where you will stop, run the checks, and show the user. A checkpoint without a check is not a checkpoint.",
+        "title_zh": "设置检查点",
+        "text_zh": "先想好在哪里停下、跑什么检查、给用户看什么。没有检查的检查点不算检查点。"
+      },
+      {
+        "id": "plan-execute",
+        "title": "Execute one step at a time",
+        "text": "Do the step, run its check, report the result. Do not batch ten steps and then discover the direction was wrong.",
+        "title_zh": "一次执行一步",
+        "text_zh": "做完一步、跑检查、报结果。不要一口气做十步再发现方向错了。"
+      },
+      {
+        "id": "plan-change",
+        "title": "Re-plan when reality changes",
+        "text": "A new fact that changes scope or design means: stop, update the plan and the acceptance, tell the user.",
+        "title_zh": "现实变了就重规划",
+        "text_zh": "新事实改变范围或设计时：停下，更新计划和验收，告诉用户。"
+      }
+    ],
+    "title_zh": "计划",
+    "text_zh": "计划是一串小而可验证的动作，细到陌生人也能照做。动代码之前先写出来。"
+  },
+  "name_zh": "计划"
+}

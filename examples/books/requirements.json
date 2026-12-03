@@ -1,0 +1,56 @@
+{
+  "id": "requirements",
+  "name": "Requirements",
+  "root": {
+    "id": "requirements",
+    "title": "Requirements",
+    "text": "Turn a request into an agreed, testable requirement. A requirement you cannot verify is a wish.",
+    "children": [
+      {
+        "id": "req-restate",
+        "title": "Restate the request",
+        "text": "Write one paragraph: the problem, the users, the scope, and what success looks like. Show it to the user before going further.",
+        "title_zh": "复述请求",
+        "text_zh": "写一段话：问题、用户、范围、成功的样子。先给用户看，再往下走。"
+      },
+      {
+        "id": "req-unknowns",
+        "title": "List what you do not know",
+        "text": "Separate facts from assumptions. Mark which unknowns could change the design; ignore the rest.",
+        "title_zh": "列出未知",
+        "text_zh": "区分事实与假设。标出哪些未知会改变设计，其余忽略。"
+      },
+      {
+        "id": "req-questions",
+        "title": "Ask the few questions that change the design",
+        "text": "At most a handful, one at a time. Prefer concrete options with a recommended default over open-ended questions.",
+        "title_zh": "只问会改变设计的问题",
+        "text_zh": "最多几个，一次一个。优先给具体选项和推荐默认值，而不是开放式提问。"
+      },
+      {
+        "id": "req-acceptance",
+        "title": "Write acceptance criteria as checks",
+        "text": "Each criterion must be observable by someone else: a command and expected output, a behavior, a document. Add explicit non-goals.",
+        "title_zh": "把验收写成检查",
+        "text_zh": "每条都要别人能观察：命令与预期输出、行为、文档。补上明确的非目标。"
+      },
+      {
+        "id": "req-decisions",
+        "title": "Record the decisions with their reasons",
+        "text": "Write down the decision, the options considered, and why. Keep it next to the requirement, not in a separate essay.",
+        "title_zh": "记录决策与理由",
+        "text_zh": "写下决策、考虑过的选项、为什么。放在需求旁边，不另写长文。"
+      },
+      {
+        "id": "req-signoff",
+        "title": "Get sign-off",
+        "text": "Ask for explicit approval of the written requirement (or for the stated default). Do not start building on implied consent.",
+        "title_zh": "获得确认",
+        "text_zh": "请用户明确认可写下的需求（或声明的默认）。不要靠默许开工。"
+      }
+    ],
+    "title_zh": "需求",
+    "text_zh": "把请求变成双方认可、可验证的需求。无法验证的需求只是愿望。"
+  },
+  "name_zh": "需求"
+}

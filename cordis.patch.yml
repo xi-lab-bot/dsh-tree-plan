@@ -1,0 +1,4 @@
+- insert:
+    - id: tree-plan
+      name: dsh-tree-plan
+      config: {}
