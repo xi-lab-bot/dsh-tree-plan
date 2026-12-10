@@ -1,0 +1,11 @@
+{
+  "source": "anthropics/skills",
+  "repo": "https://github.com/anthropics/skills",
+  "commit": "6e83444ffacecd38b93d1be8381967de84a427f6",
+  "fetched_at": "2026-12-04",
+  "license": "Apache-2.0 (per-skill LICENSE.txt; the repository has no root LICENSE)",
+  "skills": ["skill-creator", "docx", "frontend-design", "mcp-builder", "webapp-testing"],
+  "scope": "SKILL.md text only; scripts and resources are not vendored",
+  "excluded": "doc-coauthoring (no LICENSE.txt and no repo-level license, so its terms are unknown)",
+  "hash_file": "SHA256SUMS"
+}

@@ -1,0 +1,143 @@
+{
+  "id": "skill-intake",
+  "name": "Skill intake",
+  "name_zh": "技能接入",
+  "root": {
+    "id": "skill-intake",
+    "title": "Skill intake",
+    "title_zh": "技能接入",
+    "text": "Load when absorbing existing agent skills into the book. Vendor upstream verbatim with source, license and commit; the tree is a mechanical conversion, never a rewrite. Done means a real task loaded it and it changed the work.",
+    "text_zh": "把现成 SKILL 吸收进书时加载。原文逐字 vendor，记来源/许可/commit；树是机械转换，不改写。完成 = 真实任务加载过且改变了工作。",
+    "children": [
+      {
+        "id": "s1",
+        "title": "Set the scope",
+        "title_zh": "定范围",
+        "text": "Before fetching: which sources, which skills, and what done means. A round is 1-3 sources, 3-5 skills each; do not mix rounds.",
+        "text_zh": "动手前定：哪些源、哪些 SKILL、完成标准。一轮 1–3 个源、每源 3–5 个 SKILL，不混轮。",
+        "children": [
+          {
+            "id": "s1-1",
+            "title": "Pick clean sources",
+            "title_zh": "选许可干净的源",
+            "text": "Prefer MIT/Apache-2.0/CC-BY, active, clear SKILL.md structure. Record the license per source; GPL or unknown: stop and ask.",
+            "text_zh": "优先 MIT/Apache-2.0/CC-BY、活跃、结构清晰。逐源记许可；GPL 或不明：停下问。"
+          },
+          {
+            "id": "s1-2",
+            "title": "Write the acceptance",
+            "title_zh": "写验收",
+            "text": "Done = tree exists + doctor passes + a fresh session loaded it on a real task. 'Book written' is not done. One line, before starting.",
+            "text_zh": "完成 = 树在 + doctor 过 + 新会话在真实任务里加载过；'书写完'不算。开始前写一行。"
+          }
+        ]
+      },
+      {
+        "id": "s2",
+        "title": "Vendor verbatim",
+        "title_zh": "原样 vendor",
+        "text": "Copy files byte-for-byte at a pinned commit. Never edit or paraphrase them; the tree is generated from them.",
+        "text_zh": "按固定 commit 逐字节拷贝，不改、不转述；树是从原文生成的。",
+        "children": [
+          {
+            "id": "s2-1",
+            "title": "Pin and store",
+            "title_zh": "固定并保存",
+            "text": "Record repo URL, commit SHA, fetch date, license. Path: skills/<source>/<commit>/<skill>/SKILL.md + sha256. Fetcher/converter live in scripts/ (add them in round 2).",
+            "text_zh": "记 repo、commit、日期、许可；路径 skills/<source>/<commit>/<skill>/SKILL.md + sha256。"
+          },
+          {
+            "id": "s2-2",
+            "title": "No rewriting",
+            "title_zh": "不改写",
+            "text": "If a rule seems wrong, add a local node (local: true, one-line reason); never touch the upstream text.",
+            "text_zh": "觉得规则不对：加本地节点（local: true + 一行理由），绝不改原文。"
+          }
+        ]
+      },
+      {
+        "id": "s3",
+        "title": "Convert and attribute",
+        "title_zh": "转树与出处",
+        "text": "One node per upstream section, same order, body copied verbatim (title may be translated). The book root says when to load; every node is traceable.",
+        "text_zh": "一节一节点、保持顺序、正文逐字（标题可译）。书根写何时加载；每个节点可追溯。",
+        "children": [
+          {
+            "id": "s3-1",
+            "title": "Keep structure",
+            "title_zh": "保留结构",
+            "text": "Do not merge, split or reorder sections. A section is an H2 heading; if a skill has more than 12 H2 sections, group skill-level nodes into 3-5 parts, but keep every section body verbatim.",
+            "text_zh": "不合并/拆分/重排；超过 12 节时按 3–5 个 part 分组，小节原文仍逐字。"
+          },
+          {
+            "id": "s3-2",
+            "title": "Trigger text",
+            "title_zh": "触发文本",
+            "text": "Root trigger is ours: task types, keywords, what it will not help with. ≤120 characters, no upstream wording.",
+            "text_zh": "书根触发是我们写的：任务类型、关键词、不适用场景；≤120 字，不用上游措辞。"
+          },
+          {
+            "id": "s3-3",
+            "title": "Provenance and license",
+            "title_zh": "出处与许可",
+            "text": "Per node: {source, commit, path, section}. Book: source table (URL/commit/license/skills/date) + license notice; no attribution, no import.",
+            "text_zh": "每节点 {source, commit, path, section}；书带来源表（URL/commit/许可/SKILL/日期）+ 许可声明；没出处不导。"
+          }
+        ]
+      },
+      {
+        "id": "s4",
+        "title": "Verify by use",
+        "title_zh": "用中验证",
+        "text": "Unproven until a fresh session loads it on a real task. Fix structure and triggers only, never upstream text.",
+        "text_zh": "没在真实任务加载过不算数；只改结构和触发，不改原文。",
+        "children": [
+          {
+            "id": "s4-1",
+            "title": "Load it for real",
+            "title_zh": "真实加载",
+            "text": "A session that has not yet loaded this book (not necessarily brand-new): plan_status, load on the task that needs it. Not just to look at it; the trial must produce an outcome.",
+            "text_zh": "干净会话、plan_status、在需要它的任务上加载；不为看而加载，试用要有产出。"
+          },
+          {
+            "id": "s4-2",
+            "title": "Record evidence",
+            "title_zh": "记证据",
+            "text": "Which step loaded it, whether guidance changed a decision, view size, missing rules. Missing rules -> local nodes or next round.",
+            "text_zh": "记：哪步加载、是否改变决策、view 大小、缺的规则；缺的进本地节点或下一轮。"
+          }
+        ]
+      },
+      {
+        "id": "s5",
+        "title": "Upgrade by diff",
+        "title_zh": "升级走 diff",
+        "text": "Re-vendor at the new commit, diff the originals, patch only changed sections; local nodes stay.",
+        "text_zh": "新 commit 重新 vendor，diff 原文，只补变动小节；本地节点不动。",
+        "children": [
+          {
+            "id": "s5-1",
+            "title": "New snapshot",
+            "title_zh": "新快照",
+            "text": "Fetch into a new skills/<source>/<commit>/ folder; never overwrite the old snapshot. Diff each SKILL.md.",
+            "text_zh": "拉到新的 skills/<source>/<commit>/，不覆盖旧快照；逐 SKILL diff。"
+          },
+          {
+            "id": "s5-2",
+            "title": "Patch changed nodes only",
+            "title_zh": "只改变动处",
+            "text": "Update the nodes mirroring changed sections; re-check ids and run doctor.",
+            "text_zh": "只更新对应变动小节的节点；复查 id 并跑 doctor。"
+          }
+        ]
+      },
+      {
+        "id": "s6",
+        "title": "Distill later",
+        "title_zh": "沉淀留后",
+        "text": "Merging into our own book, separation/aggregation and conditional text are later phases; do not block intake on them.",
+        "text_zh": "合并进总书、分离/聚合、条件过滤是后续阶段，不阻塞接入。"
+      }
+    ]
+  }
+}

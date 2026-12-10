@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderFullTree, renderView } from '../lib/view.js';
+import { renderCockpit, renderFullTree, renderView } from '../lib/view.js';
 
 function makeTree() {
   return {
@@ -79,4 +79,24 @@ test('full tree keeps every text', () => {
   assert.ok(full.includes('A1 text'));
   assert.ok(full.includes('A2 text'));
   assert.ok(full.includes('B1 text'));
+});
+
+test('cockpit lists every cursor with titles only', () => {
+  const state = makeState('a1');
+  state.cursors.push({ id: 'c2', node: 'b2', status: 'shelved', expanded: [] });
+  const out = renderCockpit(state, { lang: 'en' });
+  assert.match(out, /Cockpit \(2 cursors; \* = active\)/);
+  assert.match(out, /\* c1/);
+  assert.match(out, / c2/);
+  assert.ok(out.includes('[b2] B2'));
+  assert.ok(!out.includes('B2 text'));
+});
+
+test('collect only records full, untruncated renders', () => {
+  const state = makeState('a');
+  const collect = [];
+  renderView(state, { budget: 6, lang: 'en', collect });
+  assert.ok(collect.includes('a'));
+  assert.ok(!collect.includes('a1'));
+  assert.ok(!collect.includes('a2'));
 });

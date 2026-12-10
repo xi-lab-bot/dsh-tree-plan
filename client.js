@@ -283,38 +283,24 @@ window.__ModuleLoader__.load({
         ),
       );
 
-      const header = (extra) =>
-        h(
-          'div',
-          { style: STYLE.header },
-          h('div', { style: STYLE.title }, TITLE),
-          extra ? h('span', { style: { ...STYLE.meta, opacity: 0.55 } }, extra) : null,
-          toggle,
-        );
+      const header = () => h('div', { style: STYLE.header }, toggle);
 
       if (snapshot.phase === 'loading') {
-        return h('div', { style: STYLE.root }, header(null), h('pre', { style: STYLE.pre }, L.loading));
+        return h('div', { style: STYLE.root }, header(), h('pre', { style: STYLE.pre }, L.loading));
       }
       if (snapshot.phase === 'empty') {
-        return h('div', { style: STYLE.root }, header(null), h('pre', { style: STYLE.pre }, snapshot.message ?? L.empty));
+        return h('div', { style: STYLE.root }, header(), h('pre', { style: STYLE.pre }, snapshot.message ?? L.empty));
       }
       if (snapshot.phase === 'error') {
         return h(
           'div',
           { style: STYLE.root },
-          header(null),
+          header(),
           h('pre', { style: STYLE.pre }, `${L.error}${snapshot.message}`),
         );
       }
 
       const state = snapshot.data;
-      const progress = state.progress;
-      const progressText = progress
-        ? `current ${progress.current.done}/${progress.current.total}` +
-          (progress.parent && progress.parent.total > 0 ? ` · parent ${progress.parent.done}/${progress.parent.total}` : '')
-        : null;
-      const meta = [state.treeName, `rev ${state.rev}`,
-        state.active ? `active ${state.active}` : null, progressText, `agent ${state.agentLang}`, `view ${state.lang}`].filter(Boolean).join(' · ');
       const nextLine = state.next && state.next.hint
         ? h('div', { style: { ...STYLE.meta, opacity: 0.6, flex: '0 0 auto' } }, `next: ${state.next.hint}`)
         : null;
@@ -322,7 +308,7 @@ window.__ModuleLoader__.load({
       return h(
         'div',
         { style: STYLE.root },
-        header(meta),
+        header(),
         nextLine,
         h(Section, {
           label: L.full,

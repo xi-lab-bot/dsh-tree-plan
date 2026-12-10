@@ -1,7 +1,7 @@
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import { defineTool } from '@deepseek-ai/dsh-tools';
 
-import { listBookTrees, loadBookRoot, loadBookTree } from './lib/book.js';
+import { bookCatalog, bookFingerprint, listBookTrees, loadBookRoot, loadBookTree, loadStats, saveStats } from './lib/book.js';
 import { loadConfig } from './lib/config.js';
 import { normalizeLang, resolveName, resolveText, resolveTitle } from './lib/i18n.js';
 import {
@@ -12,6 +12,8 @@ import {
   findNode,
   gotoNode,
   hasSnapshot,
+  readSnapshot,
+  toDomainTree,
   inheritState,
   insertNode,
   pathTo,
@@ -22,26 +24,30 @@ import {
   walk,
 } from './lib/state.js';
 import { computeNext, progressFor } from './lib/next.js';
-import { renderFullTree, renderView } from './lib/view.js';
+import { renderCockpit, renderFullTree, renderView } from './lib/view.js';
+import { evaluatePoint, makeAnchor, updateDifficulty, usageTotal } from './lib/hooks.js';
+import { configureStorage, dbSizeBytes, getStorage } from './lib/storage.js';
 
 export const name = 'dsh-tree-plan';
 export const inject = ['tools'];
 
 const PROTOCOL = `## Tree-plan
 
-**First action: call plan_status before doing anything else.**
-
 This session is driven by a tree-shaped execution plan: the root tree is loaded from the tree book at session start; each node carries guidance text and may carry child steps or subtrees. The agent marks a node complete with a tool and the cursor advances. The plan is session state. A per-session snapshot is kept only so a reload/crash of the same session does not lose the cursor and done marks; it is not a document, and it is never merged across sessions.
 
 Tools (read the view returned by plan_status before each step):
-- plan_status: show the window around the cursor: titles of the path to the cursor, completed past siblings as titles only, the current step's full guidance, then the steps ahead (remaining leaves of the current subtree first, later siblings after that) with guidance text within a budget. Call it at session start, after moving the cursor, and after completing nodes.
-- plan_complete: mark the node under the active cursor complete; batch mode nodes: [id1, id2, ...] completes a chain in order (leaf → parent), each step must be the current cursor node; the whole batch is saved or nothing is. A node with children requires all children done and the node expanded. After completion the cursor advances to the next sibling, or up to the parent if there is none; it never crosses into another task subtree.
+- plan_status: show the window around the active cursor: titles of the path to the cursor, completed past siblings as titles only, the current step's full guidance, then the steps ahead (remaining leaves of the current subtree first, later siblings after that) with guidance text within a budget. When more than one cursor exists, a cockpit (one title line per cursor) is appended. Call it at session start, after moving the cursor, and after completing nodes.
+- plan_complete: mark the node under the active cursor complete; batch mode nodes: [id1, id2, ...] completes a chain in order (leaf → parent), each step must be the current cursor node; the whole batch is saved or nothing is. A node with children requires that each child's text has been read at least once (expanded in any cursor) and that the node itself is expanded; the children do not need to be done. After completion the cursor advances to the next sibling, or up to the parent if there is none; it never crosses into another task subtree.
 - plan_goto <node>: move the active cursor to a node without changing completion state (parallel branches, review).
 - plan_cursor: manage cursors — new (create shelved), delete (deleting all is allowed but warned), activate (only one active at a time), shelve (park the active cursor).
 - plan_load <tree> [parent]: load a reusable tree from the book under a parent (default: active cursor node); the loaded subtree root becomes a task boundary and the cursor does not enter it automatically.
+- plan_books [tree]: list books compactly (id, title, one-line trigger), or inspect one book (trigger + top-level sections). Call it when a task starts; if a trigger matches, plan_load that book; if none matches, the flat root is fine.
 - plan_inherit <source-session-id> [force]: copy another session's last saved plan (fork/branch aid). The host does not expose the fork parent id, so pass it explicitly. Refused if the current plan already has done nodes unless force:true.
+- plan_domain_save <id> [scope] [name]: store a de-project-ized copy of the current plan as a domain tree (candidate pool); every node carries provenance (this session is the source). Needs SQLite storage.
+- plan_domain_load <id> [parent]: load a saved domain tree under a node; the loaded root is a task boundary.
+- plan_promote <decision> <domain-tree> <domain-node> <global-tree> <global-node> --evidence <text>: record a merge/reject decision for a domain node (audit edge; the global book itself is edited by hand and committed).
 
-Rules: node ids are the bracketed strings in the view (titles may repeat; tools only accept ids); do not skip steps; expand children before completing their parent; use batch completion to save rounds; if the goal is unclear, ask the user one concrete question.`;
+Rules: node ids are the bracketed strings in the view (titles may repeat; tools only accept ids); do not skip steps; read each child's text before completing its parent (done marks are not required for that); use batch completion to save rounds; if the goal is unclear, ask the user one concrete question.`;
 
 
 function textResult(value) {
@@ -58,6 +64,15 @@ function objectOutput(properties) {
     render: (_args, value) => textResult(value),
   };
 }
+
+const TOKENS = new Map();
+/** Sessions that used at least one plan tool (session-start reminder suppression). */
+const USED = new Set();
+/** Per-session step counter for the session-start reminder. */
+const SESSION_STEPS = new Map();
+const USAGE = new Map(); // sessionId -> { turn, missed, reminded }
+const PLAN_LAST = new Map(); // sessionId -> timestamp of the last plan tool call
+const START_REV = new WeakMap();
 
 const output = objectOutput({
   ok: { type: 'boolean', required: true },
@@ -142,10 +157,16 @@ function open(exec) {
       : undefined,
   });
   SESSIONS.set(state, session ?? null);
+  START_REV.set(state, state.rev);
+  if (state.hook === undefined || state.hook === null || typeof state.hook !== 'object') state.hook = {};
+  if (typeof state.hook.bookHash !== 'string') state.hook.bookHash = bookFingerprint();
   return { sessionId, state, config: loadConfig() };
 }
 
 function fail(state, error, config = loadConfig()) {
+  USED.add(state.session);
+  notePlanUse(state.session);
+  afterWrite(state, config);
   saveWithFingerprint(state);
   return withHint({
     ok: false,
@@ -155,12 +176,15 @@ function fail(state, error, config = loadConfig()) {
   }, state, config);
 }
 
-function ok(state, message, config = loadConfig()) {
+function ok(state, message, config = loadConfig(), viewOverride = null) {
+  USED.add(state.session);
+  notePlanUse(state.session);
+  afterWrite(state, config);
   saveWithFingerprint(state);
   return withHint({
     ok: true,
     message,
-    view: renderView(state, { budget: config.viewBudget, lang: config.agentLang }),
+    view: viewOverride ?? renderView(state, { budget: config.viewBudget, lang: config.agentLang }),
     progress: progressFor(state),
   }, state, config);
 }
@@ -181,28 +205,196 @@ function summary(state) {
   return { cursor, node };
 }
 
+
+/** Any plan tool call resets the "you have not touched the tree" counter. */
+function notePlanUse(sessionId) {
+  PLAN_LAST.set(sessionId, Date.now());
+  const previous = USAGE.get(sessionId);
+  USAGE.set(sessionId, { turn: previous?.turn ?? 0, missed: 0, reminded: false });
+}
+
+/** Tokens billed in this session so far (accumulated from assistant usage). */
+function tokensOf(sessionId) {
+  return TOKENS.get(sessionId) ?? 0;
+}
+
+/** Expected tokens for the currently expanded nodes, from the book sidecar. */
+function expandedMean(state, config, statsCache = new Map()) {
+  const collect = [];
+  renderView(state, { budget: config.viewBudget, lang: config.agentLang, collect });
+  let sum = 0;
+  for (const id of new Set(collect)) {
+    const node = findNode(state.tree.root, id);
+    if (node === undefined || node === null) continue;
+    const tree = node.src?.tree ?? state.tree.id;
+    if (!bookStats(tree)) continue;
+    const key = node.src?.node ?? id;
+    if (!statsCache.has(tree)) statsCache.set(tree, loadStats(tree));
+    const mean = statsCache.get(tree)?.[key]?.mean_tokens;
+    if (typeof mean === 'number' && Number.isFinite(mean) && mean > 0) sum += mean;
+  }
+  return sum;
+}
+
+/**
+ * Re-anchor after a plan write: compare what the last stretch spent with what
+ * the expanded steps expected, update the session-local difficulty, and start
+ * a new stretch. Reminder only; never blocks.
+ */
+function refreshAnchor(state, config) {
+  const k = Number.isFinite(state.difficulty?.k) && state.difficulty.k > 0 ? state.difficulty.k : 1;
+  const mean = expandedMean(state, config);
+  const expected = mean > 0 ? mean * k : 0;
+  const tokens = tokensOf(state.session);
+  if (state.anchor !== null && state.anchor !== undefined && Number.isFinite(state.anchor.tokens) && state.anchor.expected > 0) {
+    const spent = tokens - state.anchor.tokens;
+    if (spent > 200) {
+      const ratio = spent / state.anchor.expected;
+      if (Number.isFinite(ratio) && ratio > 0) state.difficulty = { k: updateDifficulty(k, ratio) };
+    }
+  }
+  state.anchor = makeAnchor({ tokens, expected, now: Date.now() });
+}
+
+/** Attribute the tokens spent since the anchor to the nodes just completed. */
+function attributeComplete(state, ids) {
+  if (!Array.isArray(ids) || ids.length === 0) return;
+  const anchor = state.anchor;
+  if (anchor === null || anchor === undefined || !Number.isFinite(anchor.tokens)) return;
+  const spent = Math.max(0, tokensOf(state.session) - anchor.tokens);
+  if (spent <= 0) return;
+  const per = spent / ids.length;
+  if (!Array.isArray(state.attrib)) state.attrib = [];
+  const pending = new Map();
+  for (const id of ids) {
+    const node = findNode(state.tree.root, id);
+    if (node === undefined || node === null) continue;
+    const tree = node.src?.tree ?? state.tree.id;
+    const key = node.src?.node ?? id;
+    state.attrib.push({ node: id, tree, key, tokens: Math.round(per), at: Date.now() });
+    if (state.attrib.length > 20) state.attrib.shift();
+    if (!bookStats(tree)) continue;
+    const stats = pending.get(tree) ?? loadStats(tree);
+    const prev = stats[key] ?? { samples: 0, mean_tokens: 0 };
+    const samples = (Number(prev.samples) || 0) + 1;
+    const mean = (Number(prev.mean_tokens) || 0) + (per - (Number(prev.mean_tokens) || 0)) / samples;
+    stats[key] = { ...prev, samples, mean_tokens: Math.round(mean) };
+    pending.set(tree, stats);
+  }
+  for (const [tree, stats] of pending) saveStats(tree, stats);
+}
+
+/** Remove the last `count` recorded attributions for one node and undo their means. */
+function voidAttributions(state, nodeId, count) {
+  if (!Array.isArray(state.attrib)) return { removed: 0, tokens: 0 };
+  const removed = [];
+  for (let i = state.attrib.length - 1; i >= 0 && removed.length < count; i -= 1) {
+    if (state.attrib[i].node === nodeId) removed.push(...state.attrib.splice(i, 1));
+  }
+  if (removed.length === 0) return { removed: 0, tokens: 0 };
+  const perTree = new Map();
+  for (const entry of removed) {
+    const list = perTree.get(entry.tree) ?? [];
+    list.push(entry);
+    perTree.set(entry.tree, list);
+  }
+  for (const [tree, entries] of perTree) {
+    const stats = loadStats(tree);
+    for (const entry of entries) {
+      const prev = stats[entry.key];
+      if (prev === undefined || prev === null || !(prev.samples > 0)) continue;
+      const n = prev.samples;
+      const mean = n > 1 ? Math.max(0, (prev.mean_tokens * n - entry.tokens) / (n - 1)) : 0;
+      stats[entry.key] = { ...prev, samples: n - 1, mean_tokens: Math.round(mean) };
+    }
+    saveStats(tree, stats);
+  }
+  return { removed: removed.length, tokens: removed.reduce((sum, entry) => sum + entry.tokens, 0) };
+}
+
+/** Called by tools after a real state write (rev changed); no-op otherwise. */
+function afterWrite(state, config) {
+  if (state.rev === START_REV.get(state)) return;
+  refreshAnchor(state, config);
+  START_REV.set(state, state.rev);
+}
+
 export function apply(ctx) {
-  // One-time, event-time reminder: a session with no plan (and no saved snapshot)
-  // gets a single nudge to call plan_status. The static protocol states the rule;
-  // this makes the first action happen without relying on model discipline.
-  const nudged = new Set();
+  const cfg = loadConfig();
+  const storage = configureStorage(cfg.storage === 'json' ? null : cfg.dbPath);
+  if (storage.error !== undefined) {
+    console.warn(`[tree-plan] SQLite storage unavailable (${storage.error}); falling back to JSON snapshots.`);
+  }
+  // Session-start reminder: if the agent has spent the first steps without
+  // calling any plan tool (fresh session, fork, reload), inject one short
+  // message. Behaviour-based, so fresh and forked sessions behave the same.
   if (typeof ctx.on === 'function') {
+    ctx.on('session/event', (session, event) => {
+      try {
+        if (event === null || typeof event !== 'object' || event.type !== 'assistant/message') return;
+        const usage = event.usage ?? event.data?.usage;
+        if (usage === null || usage === undefined) return;
+        const id = session?.id ?? session?.header?.id;
+        if (typeof id !== 'string' || id === '') return;
+        const total = usageTotal(usage);
+        if (total !== null) TOKENS.set(id, (TOKENS.get(id) ?? 0) + total);
+      } catch {
+        // Token accounting must never break a turn.
+      }
+    });
     ctx.on('agent/pre-step', async (payload, next) => {
       const decision = await next();
       if (decision.kind !== 'enter') return decision;
       try {
         const sessionId = payload?.agent?.session?.header?.id;
         if (typeof sessionId !== 'string' || sessionId === '') return decision;
-        if (peekState(sessionId) !== undefined) return decision;
-        if (hasSnapshot(sessionId)) return decision;
-        if (nudged.has(sessionId)) return decision;
-        nudged.add(sessionId);
-        const text = 'Tree plan: this session has no plan yet. Call plan_status before acting; its view gives the current step, what done means, and the next step.';
+        const config = loadConfig();
+        const turn = Number.isFinite(payload?.turn) ? payload.turn : 0;
+        const usage = USAGE.get(sessionId) ?? { turn: -1, missed: 0, reminded: false };
+        if (turn > usage.turn) {
+          usage.turn = turn;
+          usage.missed += 1;
+        }
+        USAGE.set(sessionId, usage);
+        if (!usage.reminded && usage.missed >= config.usageWarnTurns) {
+          usage.reminded = true;
+          USAGE.set(sessionId, usage);
+          const text = `Tree plan tip: ${usage.missed} turns without using a plan tool. If you are following the tree, call plan_status first; if you are not using the tree, ignore this hint.`;
+          return {
+            kind: 'enter',
+            messages: [
+              ...decision.messages,
+              createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'tree-plan-start' } }),
+            ],
+          };
+        }
+        const state = peekState(sessionId) ?? readSnapshot(sessionId) ?? undefined;
+        if (state === undefined) return decision;
+        if (!config.hooksEnabled) return decision;
+        const now = Date.now();
+        if (state.hook === undefined || state.hook === null || typeof state.hook !== 'object') state.hook = {};
+        const changed = state.hook.bookHash !== bookFingerprint();
+        const notices = evaluatePoint('step', {
+          state,
+          config,
+          now,
+          step: payload?.step ?? 0,
+          tokens: tokensOf(sessionId),
+          bookChanged: changed,
+          dbBytes: dbSizeBytes(),
+        });
+        state.hook.bookHash = bookFingerprint();
+        if (notices.length === 0) {
+          saveState(state);
+          return decision;
+        }
+        const text = notices.map((notice) => `[tree-plan] ${notice.text}`).join('\n\n');
+        saveState(state);
         return {
           kind: 'enter',
           messages: [
             ...decision.messages,
-            createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'tree-plan-nudge' } }),
+            createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'tree-plan-hook', form: 'notice' } }),
           ],
         };
       } catch {
@@ -244,7 +436,7 @@ export function apply(ctx) {
           } catch {
             return send(400, { ok: false, code: 'bad-request' });
           }
-          const state = peekState(session);
+          const state = peekState(session) ?? readSnapshot(session);
           if (state === null) return send(404, { ok: false, code: 'no-plan' });
           const updated = refreshFromBook(state, loadBookTree);
           saveWithFingerprint(state);
@@ -260,9 +452,9 @@ export function apply(ctx) {
         } catch {
           session = '';
         }
-        const state = peekState(session);
+        const state = peekState(session) ?? readSnapshot(session);
         if (state === null) {
-          return send(404, { ok: false, code: 'no-plan', message: 'No plan for this session yet. Call plan_status first.' });
+          return send(404, { ok: false, code: 'no-plan', message: 'No plan for this session yet.' });
         }
         const config = loadConfig();
         const viewLang = normalizeLang(langParam, config.userLang);
@@ -316,13 +508,17 @@ export function apply(ctx) {
       const trees = listBookTrees();
       const hint = trees.length > 0 ? `Loadable book trees: ${trees.join(', ')}` : 'The book has no trees yet';
       if (cursor === null) return ok(state, `No active cursor; use plan_cursor action=activate. ${hint}`);
-      return ok(state, `Active cursor ${cursor.id} @ ${resolveTitle(node, config.agentLang) || cursor.node}. ${hint}`);
+      const window = renderView(state, { budget: config.viewBudget, lang: config.agentLang });
+      const view = state.cursors.length > 1
+        ? `${window}\n\n${renderCockpit(state, { lang: config.agentLang })}`
+        : window;
+      return ok(state, `Active cursor ${cursor.id} @ ${resolveTitle(node, config.agentLang) || cursor.node}. ${hint}`, config, view);
     },
   }));
 
   ctx.tools.register(defineTool({
     name: 'plan_complete',
-    description: 'Mark the node under the active cursor complete (single node or a batch). Batch nodes complete in order (leaf → parent); each must be the current cursor node; the batch is saved entirely or not at all. A node with children requires all children done and the node expanded. The cursor then advances to the next sibling, or to the parent if none; it never crosses into another task subtree.',
+    description: 'Mark the node under the active cursor complete (single node or a batch). Batch nodes complete in order (leaf → parent); each must be the current cursor node; the batch is saved entirely or not at all. A node with children requires each child’s text to have been read at least once and the node to be expanded; children need not be done. The cursor then advances to the next sibling, or to the parent if none; it never crosses into another task subtree.',
     parameters: {
       node: { type: 'string', description: 'Single-node mode: node id to complete; omit for the active cursor node.' },
       nodes: { type: 'array', items: { type: 'string' }, description: 'Batch mode: node ids in order (leaf → parent); if any step fails nothing is saved.' },
@@ -341,6 +537,7 @@ export function apply(ctx) {
         } catch (error) {
           return fail(state, error, cfg);
         }
+        attributeComplete(state, [target]);
         if (result.stopped) {
           const landed = findNode(state.tree.root, result.at);
           if (result.reason === 'parent') {
@@ -380,6 +577,7 @@ export function apply(ctx) {
         state.history = snapshot.history;
         return fail(state, `Batch completion aborted (rolled back, nothing saved): ${error instanceof Error ? error.message : String(error)}`);
       }
+      attributeComplete(state, done);
       const stopped = result !== null && result.stopped;
       const label = done.length === 1 ? `"${resolveTitle(node, cfg.agentLang) || done[0]}"` : `${done.length} nodes`;
       if (stopped) {
@@ -438,7 +636,10 @@ export function apply(ctx) {
         if (target === null) return fail(state, 'No cursor to delete');
         state.cursors = state.cursors.filter((cursor) => cursor.id !== target);
         if (state.active === target) state.active = state.cursors[0]?.id ?? null;
-        if (state.cursors.length === 0) return { ok: true, message: 'Deleted the last cursor; there is no active cursor now', view: renderView(state) };
+        if (state.cursors.length === 0) {
+          const line = 'Deleted the last cursor; there is no active cursor now. Use plan_cursor action=new to start one.';
+          return { ok: true, message: line, view: line, progress: progressFor(state) };
+        }
         return ok(state, `Deleted cursor ${target}`);
       }
       if (args.action === 'activate') {
@@ -457,7 +658,8 @@ export function apply(ctx) {
         if (found.status !== 'active') return fail(state, `Cursor ${target} is not the active cursor`);
         found.status = 'shelved';
         state.active = null;
-        return ok(state, `Shelved cursor ${target}`);
+        const line = `Cursor ${target} shelved; no active cursor. Use plan_cursor action=activate <id> to continue.`;
+        return ok(state, line, undefined, line);
       }
       return fail(state, `Unknown action: ${args.action}`);
     },
@@ -509,6 +711,142 @@ export function apply(ctx) {
   }));
 
   ctx.tools.register(defineTool({
+    name: 'plan_stats_void',
+    description: 'Declare a recent stretch of token usage void (for example you switched to a parallel task without moving the cursor). Resets the pending stretch so it is not attributed, and with node+count also removes the last recorded samples for that node. Writes an audit row; never edits raw numbers.',
+    parameters: {
+      node: { type: 'string', description: 'Node whose last recorded samples should be voided (optional).' },
+      count: { type: 'number', description: 'How many recent samples to void for that node (default 1, max 20).' },
+      reason: { type: 'string', required: true, description: 'Why this stretch does not belong to the current node.' },
+    },
+    output,
+    execute: async (args, exec) => {
+      const { state, config } = open(exec);
+      const reason = String(args.reason ?? '').trim();
+      if (reason === '') return fail(state, 'reason is required');
+      if (args.node !== undefined) {
+        const found = findNode(state.tree.root, String(args.node));
+        if (found === null) return fail(state, `node not found: ${args.node}`);
+      }
+      const k = Number.isFinite(state.difficulty?.k) && state.difficulty.k > 0 ? state.difficulty.k : 1;
+      const expected = Math.max(0, expandedMean(state, config)) * k;
+      state.anchor = makeAnchor({ tokens: tokensOf(state.session), expected, now: Date.now() });
+      const count = Math.max(1, Math.min(20, Number.isInteger(args.count) ? args.count : 1));
+      const result = args.node === undefined ? { removed: 0, tokens: 0 } : voidAttributions(state, String(args.node), count);
+      const store = getStorage();
+      if (store !== null) {
+        try {
+          store.recordVoid({ session: state.session, node: args.node ?? null, samples: result.removed, tokens: result.tokens, reason, at: Date.now() });
+        } catch {
+          // audit is best-effort; the state change already happened
+        }
+      }
+      saveWithFingerprint(state);
+      return ok(state, `Declared the recent stretch void${result.removed > 0 ? ` (${result.removed} sample(s), ${result.tokens} tokens)` : ''}: ${reason}`);
+    },
+  }));
+
+  ctx.tools.register(defineTool({
+    name: 'plan_domain_save',
+    description: 'Store a de-project-ized copy of the current plan as a domain tree (the domain layer is the candidate pool). Requires SQLite storage; provenance records the source session and working directory.',
+    parameters: {
+      id: { type: 'string', required: true, description: 'Domain tree id, e.g. 04-vna.' },
+      scope: { type: 'string', description: "session | project | person (default: project)." },
+      name: { type: 'string', description: 'Human-readable name.' },
+    },
+    output,
+    execute: async (args, exec) => {
+      const { state } = open(exec);
+      const store = getStorage();
+      if (store === null) return fail(state, 'Domain storage needs SQLite; the plugin is running on the JSON fallback.');
+      const scope = args.scope ?? 'project';
+      let tree;
+      try {
+        tree = toDomainTree(state.tree);
+      } catch (error) {
+        return fail(state, error instanceof Error ? error.message : String(error));
+      }
+      try {
+        store.saveDomainTree({
+          id: args.id,
+          scope,
+          name: args.name ?? args.id,
+          tree,
+          provenance: { kind: 'session', session: state.session, cwd: state.cwd, at: Date.now(), evidence: ['plan_domain_save'] },
+        });
+      } catch (error) {
+        return fail(state, error instanceof Error ? error.message : String(error));
+      }
+      return ok(state, `Saved domain tree "${args.id}" (scope ${scope}).`);
+    },
+  }));
+
+  ctx.tools.register(defineTool({
+    name: 'plan_domain_load',
+    description: 'Load a saved domain tree under a node (default: active cursor node). The loaded root becomes a task boundary; the cursor does not enter automatically.',
+    parameters: {
+      tree: { type: 'string', required: true, description: 'Domain tree id saved by plan_domain_save.' },
+      parent: { type: 'string', description: 'Parent node id; defaults to the active cursor node.' },
+    },
+    output,
+    execute: async (args, exec) => {
+      const { state } = open(exec);
+      const store = getStorage();
+      if (store === null) return fail(state, 'Domain storage needs SQLite; the plugin is running on the JSON fallback.');
+      const saved = store.loadDomainTree(args.tree);
+      if (saved === null) return fail(state, `No domain tree "${args.tree}"`);
+      const active = activeCursor(state);
+      const parentId = args.parent ?? active?.node;
+      if (parentId === undefined) return fail(state, 'No active cursor and no parent given');
+      const parent = findNode(state.tree.root, parentId);
+      if (parent === null) return fail(state, `Parent node not found: ${parentId}`);
+      let already = false;
+      walk(state.tree.root, (node) => {
+        if (node.id.startsWith(`${args.tree}:`)) already = true;
+      });
+      if (already) return fail(state, `Domain tree "${args.tree}" was already loaded in this session`);
+      try {
+        const clone = cloneLoadedTree({ ...saved.tree, name: saved.name ?? args.tree }, args.tree);
+        insertNode(state.tree.root, parentId, clone);
+      } catch (error) {
+        return fail(state, error instanceof Error ? error.message : String(error));
+      }
+      return ok(state, `Loaded domain tree "${saved.name ?? args.tree}" under "${parent.title}"`);
+    },
+  }));
+
+  ctx.tools.register(defineTool({
+    name: 'plan_promote',
+    description: 'Record a distillation decision for one domain node: merge into a global node or reject. This writes the audit edge only; edit the global book by hand and commit it separately.',
+    parameters: {
+      decision: { type: 'string', required: true, description: 'merge | reject.' },
+      domain_tree: { type: 'string', required: true },
+      domain_node: { type: 'string', required: true },
+      global_tree: { type: 'string', description: 'Global tree id (for merge).' },
+      global_node: { type: 'string', description: 'Global node id (for merge).' },
+      evidence: { type: 'string', required: true, description: 'Session/turn/evidence reference.' },
+    },
+    output,
+    execute: async (args, exec) => {
+      const { state } = open(exec);
+      const store = getStorage();
+      if (store === null) return fail(state, 'Domain storage needs SQLite; the plugin is running on the JSON fallback.');
+      try {
+        store.recordPromotion({
+          domain_tree: args.domain_tree,
+          domain_node: args.domain_node,
+          global_tree: args.global_tree ?? null,
+          global_node: args.global_node ?? null,
+          decision: args.decision,
+          evidence: args.evidence,
+        });
+      } catch (error) {
+        return fail(state, error instanceof Error ? error.message : String(error));
+      }
+      return ok(state, `Recorded promotion: ${args.decision} ${args.domain_tree}:${args.domain_node}`);
+    },
+  }));
+
+  ctx.tools.register(defineTool({
     name: 'plan_load',
     description: 'Load a reusable tree from the book (~/.dsh/tree-book) under a node (default: active cursor node). The loaded root becomes a task boundary; the cursor does not enter automatically.',
     parameters: {
@@ -546,6 +884,64 @@ export function apply(ctx) {
       const clone = cloneLoadedTree(book, args.tree);
       insertNode(state.tree.root, parentId, clone);
       return ok(state, `Loaded "${book.name ?? args.tree}" under "${parent.title}"`);
+    },
+  }));
+
+  ctx.tools.register(defineTool({
+    name: 'plan_books',
+    description: 'List the books in the book (compact: id, title, one-line when-to-load trigger). Pass a tree id to inspect that book (title, trigger, top-level sections). Call when a task starts; if a trigger matches, plan_load that book; if none matches, the flat root is enough.',
+    parameters: {
+      tree: { type: 'string', description: 'Optional book tree id; returns that book\'s title, trigger and top-level sections.' },
+    },
+    output: objectOutput({
+      ok: { type: 'boolean' },
+      message: { type: 'string' },
+      books: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            tree: { type: 'string' },
+            title: { type: 'string' },
+            title_zh: { type: 'string' },
+            trigger: { type: 'string' },
+            trigger_zh: { type: 'string' },
+          },
+        },
+      },
+      tree: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          tree: { type: 'string' },
+          title: { type: 'string' },
+          trigger: { type: 'string' },
+          sections: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: { id: { type: 'string' }, title: { type: 'string' } },
+            },
+          },
+        },
+      },
+    }),
+    execute: async (args) => {
+      if (args.tree === undefined) return { ok: true, books: bookCatalog(80) };
+      const book = loadBookTree(args.tree);
+      if (book === null) return { ok: false, message: `No tree "${args.tree}" in the book; call plan_books without arguments to list them.` };
+      const root = book.root ?? book;
+      return {
+        ok: true,
+        tree: {
+          tree: args.tree,
+          title: typeof root.title === 'string' ? root.title : args.tree,
+          trigger: typeof root.text === 'string' ? root.text.split('\n')[0] : '',
+          sections: (Array.isArray(root.children) ? root.children : []).map((child) => ({ id: child.id, title: typeof child.title === 'string' ? child.title : child.id })),
+        },
+      };
     },
   }));
 }

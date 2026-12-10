@@ -52,5 +52,6 @@
     "title_zh": "调试",
     "text_zh": "先复现、再缩小、再解释，最后才修。"
   },
-  "name_zh": "调试"
+  "name_zh": "调试",
+  "stats": true
 }

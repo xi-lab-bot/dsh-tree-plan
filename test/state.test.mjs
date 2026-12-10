@@ -63,9 +63,22 @@ test('initial cursor is root and view is tree-form', () => {
   assert.match(view, /一/);
 });
 
-test('cannot complete a parent before children', () => {
+test('cannot complete a parent before its children have been read', () => {
   const state = makeState();
-  assert.throws(() => completeNode(state, 'r'), /Children not done/);
+  assert.throws(() => completeNode(state, 'r'), /Children not read yet/);
+});
+
+test('parent can complete once children text is read, without marking them done', () => {
+  const state = makeState();
+  gotoNode(state, 'r1'); // read r1's own text (children titles shown)
+  gotoNode(state, 'r2'); // read r2's text
+  gotoNode(state, 'r3'); // read r3's text
+  gotoNode(state, 'r');  // back to parent; path expanded
+  const result = completeNode(state, 'r');
+  assert.equal(result.stopped, true);
+  assert.equal(state.tree.root.done, true);
+  assert.equal(findNode(state.tree.root, 'r1').done, false);
+  assert.equal(findNode(state.tree.root, 'r2').done, false);
 });
 
 test('goto marks path expanded and completes advance to next leaf', () => {
@@ -379,4 +392,15 @@ test('the longest matching fingerprint wins', () => {
   resetState('s-fp-short');
   resetState('s-fp-long');
   resetState('s-fp-longest');
+});
+
+test('toDomainTree strips progress fields and keeps bilingual text', async () => {
+  const { toDomainTree } = await import('../lib/state.js');
+  const tree = { id: 'root', name: 'x', root: { id: 'r', title: 'R', title_zh: '根', text: 't', text_zh: '文', done: true, doneAt: 1, children: [{ id: 'a', title: 'A', text: '', stale: true, boundary: true }] } };
+  const out = toDomainTree(tree);
+  assert.equal(out.root.done, undefined);
+  assert.equal(out.root.children[0].stale, undefined);
+  assert.equal(out.root.children[0].boundary, undefined);
+  assert.equal(out.root.title_zh, '根');
+  assert.equal(out.name, 'x');
 });

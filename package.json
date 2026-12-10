@@ -1,6 +1,6 @@
 {
   "name": "dsh-tree-plan",
-  "version": "0.3.0",
+  "version": "0.3.18",
   "description": "Tree-structured execution plan plugin for DSH: positional guidance, completion-gated steps, reusable tree book.",
   "type": "module",
   "main": "index.js",

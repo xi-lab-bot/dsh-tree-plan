@@ -20,7 +20,7 @@ The plan is not a document and not a project-management system. It is the agent'
 ## Context placement
 
 - A static `tree-plan:protocol` section is added once to the system prompt (stable prefix; cache-friendly).
-- Views are returned only as tool results at the tail; there is no per-step prompt injection.
+- Views are returned only as tool results at the tail. Hook notices are injected as user-role messages at the next step boundary (tail-only, `source` marks `tree-plan`); nothing moves the prefix or the protocol.
 - Rationale: prefix stability dominates cache economics; moving state belongs in the newest messages.
 
 ## Acceptance
@@ -33,13 +33,15 @@ Metrics for the next round: the agent can finish a real multi-step task without 
 
 ## Roadmap
 
-**R2 — hooks.** Node completion hooks (executables) with a fixed I/O contract: receive `{node, session, cwd, duration}`, return text, optionally a node to load. First preset hook: record per-task completion time, and when a duration is statistically abnormal (much longer/shorter than history), return a text block asking the agent to analyze why and decide whether to distill. Hooks are part of the book; changes via tools are trusted, unexpected external edits surface as an exception-handling subtree.
+**R3 — built-in reminder hooks (planned).** No blocking and no executables in the MVP. Hook points are events — `enter`, `complete`, `turn`, `step`, `tool`, `book` — and the default hooks are in-process functions owned by the plugin. A cost-reminder hook compares, since the last plan-state write, cumulative tokens against `1.5 × difficulty × Σ mean_tokens(expanded, undone)`, where `difficulty` is a session-scoped EWMA (α = 0.1, clamped [0.5, 3]) stored in the snapshot; node means live in the book sidecar `trees/<name>.stats.json` (committed in batches, split across batch-completed nodes by their means). Notices are buffered, flushed once at the next step boundary as user-role messages marked `tree-plan`, and cooldown-gated (`DSH_TREE_HOOK_COOLDOWN_STEPS`). Tiers change wording only. External hooks are not restricted by frequency: when added (R3.5) they run in a long-lived daemon speaking JSON-lines over stdio — one spawn per session, batched per step — instead of one subprocess per event.
 
-**R3 — write-back and bloat control.** `plan_writeback` to append distilled experience into a book node, with three checks (works in another project? already in the book? method vs project fact?) and a git commit. Hard per-node character cap while the tree is small; beyond a size threshold, degrade to a warning ("node is oversized; trim before adding") so the agent calibrates granularity from existing nodes.
+**R4 — write-back and bloat control.** `plan_writeback` to append distilled experience into a book node, with three checks (works in another project? already in the book? method vs project fact?) and a git commit. Hard per-node character cap while the tree is small; beyond a size threshold, degrade to a warning ("node is oversized; trim before adding") so the agent calibrates granularity from existing nodes.
 
-**R4 — conditional text (separate filter).** A pre-filter over book text: lines prefixed `[condition]` are included only when the condition matches (e.g. user name, profile). Not part of the main plugin; the plugin reads already-filtered text.
+**R5 — conditional text (separate filter).** A pre-filter over book text: lines prefixed `[condition]` are included only when the condition matches (e.g. user name, profile). Not part of the main plugin; the plugin reads already-filtered text.
 
-**R5 — compression-aware views.** Distant subtree details are not injected; the view names them and the agent can `plan_goto` to load them. Later, compress/collapse completed branches; the book stays the durable source.
+**R6 — compression-aware views.** Distant subtree details are not injected; the view names them and the agent can `plan_goto` to load them. Later, compress/collapse completed branches; the book stays the durable source.
+
+**R7 — persistence and branch inheritance (delivered 0.2.4).** Per-session snapshots (`~/.dsh/tree-plan/sessions/<id>.json`) restore a plan after a reload; seeded fork sessions inherit a plan by matching the last message-id fingerprint of a same-cwd snapshot; `plan_inherit` remains the explicit fallback. The snapshot is a cache, not a document.
 
 ## Non-goals
 
@@ -52,7 +54,7 @@ Metrics for the next round: the agent can finish a real multi-step task without 
 
 1. Multi-cursor UX: when several cursors are shelved, the view lists them by node id only; is a name needed?
 2. View budget: the window clips the tail at ~4200 chars; the rule (DFS order) is fixed, the knob is still open.
-3. Hook trust: hooks are executable code; the first version should require explicit user approval when a book change adds/edits a hook.
+3. Hook trust: executable hooks are deferred (R3.5); when added they require explicit opt-in, a timeout, and a review of the book change.
 
 
 ## Sidebar panel (addition after MVP)
@@ -134,6 +136,12 @@ Why this order:
 - A batch completes a chain: children before the parent, then the next sibling. The
   window must contain the guidance that batch will consume.
 - The window is the injection throttle: one batch is about one window.
+- Completion gate (2026-12-04): a parent may be completed once every child's text has
+  entered context at least once (expanded in any cursor) and the node itself is expanded.
+  Children do **not** need to be done. Marking a node done remains a real feature and a
+  record of work; the gate only guarantees the guidance was read, never that the work was
+  executed. This is the freedom boundary: the plugin enforces "nothing is marked complete
+  blind", not "everything is finished".
 - Freedom: the window says what is loaded, not what must be done. `plan_goto`,
   `plan_status` and new cursors stay available; hard limits remain the completion gate
   and the tree-safety rules.
@@ -148,6 +156,6 @@ Dirty refresh: recompute when the cursor moves outside the window, a shown node 
 - Auto-inheritance for seeded sessions matches a content fingerprint, not a time window: each snapshot stores the last message ids of its session; a fork's inherited prefix is searched for a snapshot fingerprint (contiguous run), longest match wins, no match starts empty. It relies on DSH's deprecated synchronous event read; if that read is unavailable the feature silently does not run and `plan_inherit` remains the fallback. Deliberate non-goal: a cwd/time heuristic (rejected as too fragile), and reading other plugins' databases.
 - Semantics are always "latest saved state", not a historical branch point; per-turn plan snapshots are a non-goal.
 
-## Session-start nudge (2026-12-03)
+## Session-start reminder (2026-12-04)
 
 The static protocol states "call plan_status at session start". That is a standing rule; models can skip it (observed in the pilot). A plugin-side `agent/pre-step` hook therefore injects one short user message when the session has neither an in-memory plan nor a saved snapshot: "this session has no plan yet; call plan_status". It fires at most once per session; a session with a snapshot never gets it. No DSH change; the message becomes part of the transcript at the first step, after which the prefix is stable.

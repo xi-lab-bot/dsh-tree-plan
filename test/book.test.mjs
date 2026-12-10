@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { listBookTrees, loadBookRoot, loadBookTree } from '../lib/book.js';
+import { bookCatalog, listBookTrees, loadBookRoot, loadBookTree } from '../lib/book.js';
 
 function makeBook(files) {
   const dir = mkdtempSync(join(tmpdir(), 'tree-book-'));
@@ -51,4 +51,25 @@ test('loadBookRoot reads trees/root.json from the configured book', () => {
   });
   assert.equal(loadBookRoot().root.id, 'r');
   assert.equal(process.env.DSH_TREE_BOOK, dir);
+});
+
+test('bookCatalog lists tree ids with titles and trigger lines', () => {
+  makeBook({
+    'a.json': JSON.stringify({ id: 'a', name: 'A', root: { id: 'r', title: 'Alpha', text: 'Use for alpha work.\nsecond line' } }),
+    'b.json': JSON.stringify({ id: 'b', name: 'B', root: { id: 'r', title: 'Beta', text: 'Use for beta.' } }),
+  });
+  const cat = bookCatalog();
+  assert.deepEqual(cat.map((c) => c.tree), ['a', 'b']);
+  assert.equal(cat[0].title, 'Alpha');
+  assert.equal(cat[0].trigger, 'Use for alpha work.');
+  assert.equal(cat[1].trigger, 'Use for beta.');
+});
+
+test('bookCatalog clips long triggers and keeps titles', () => {
+  makeBook({
+    'long.json': JSON.stringify({ id: 'long', name: 'Long', root: { id: 'r', title: 'Long', text: 'x'.repeat(200) } }),
+  });
+  const cat = bookCatalog(80);
+  assert.equal(cat[0].trigger.length, 80);
+  assert.equal(cat[0].title, 'Long');
 });

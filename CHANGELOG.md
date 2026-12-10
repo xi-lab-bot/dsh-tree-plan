@@ -1,100 +1,137 @@
 # Changelog
 
-All notable changes to this project are documented here. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
-adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+All notable changes to `dsh-tree-plan`. The public repo ships one release commit
+per version; the private work repo keeps the full history.
 
-## [0.3.0] - 2026-12-03
-
-First public release after the private work line reached feature completeness.
-
-### Added
-
-- `plan_inherit <source-session-id> [force]`: copy another session's last saved
-  plan (fork/branch aid), with an explicit `force` guard.
-- Automatic plan inheritance for seeded (fork/branch) sessions: each snapshot
-  stores the last few message ids; a seeded session matches its inherited
-  prefix against those fingerprints (longest match wins, same working directory
-  only). No host changes, no guessing: a missing deprecated read API disables
-  inheritance rather than falling back to time heuristics.
-- One-shot session-start nudge when a session has no plan and no snapshot.
-- `plan_reset`: discard the plan, rebuild from the root book, archive the
-  previous snapshot as `<session>.json.old`.
-- `npm run doctor` (`scripts/doctor.js`): validate book trees (shape, unique
-  ids, bilingual fields, internal message refs).
-- Sidebar panel: read-only **Tree Plan** tab showing the injected protocol and
-  view, the live tree (ids, ✓, cursor markers), and loadable books; 中/EN
-  toggle; visibility-aware polling and remembered open/closed sections.
-- Atomic snapshot writes (`.tmp` + rename) and per-session snapshot isolation
-  for tests.
-- Clear book errors: `is not valid JSON` / `invalid shape` with the file path
-  and a pointer to the doctor.
-- `CHANGELOG.md`, `SECURITY.md`, `CONTRIBUTING.md`, PR template, compatibility
-  matrix, book-source and FAQ sections.
+## [0.3.18]
 
 ### Changed
-
-- Injected views are a **window over the future**: ancestor titles, past
-  siblings as titles only, the current node's full text, future leaves in depth-first
-  order with a character budget that cuts only the tail. The sidebar still shows
-  the full tree.
-- Bilingual books use one structure with `title_zh`/`text_zh` fields; the agent
-  and the human can read different languages (`DSH_TREE_AGENT_LANG`,
-  `DSH_TREE_USER_LANG`).
-- Batch completion (`plan_complete nodes: [...]`) is all-or-nothing; a failed
-  batch reloads from disk and reports nothing was saved.
-- Completion of a parent requires every child done and expanded; auto-advance
-  stops at a loaded subtree boundary.
+- `plan_books` is now two-level: without a tree id it lists the compact catalog
+  (id + title + trigger clipped to 80 chars); with a tree id it shows that book's
+  title, full trigger and top-level section titles. This keeps cold-start
+  discovery cheap (13 books ≈ 1.3k chars instead of 3k).
 
 ### Fixed
+- `plan_books` registered inside `apply()` — the previous placement ran at import
+  time and crashed with `ReferenceError: ctx is not defined` on enable.
 
-- Completing the last child no longer skips past its unfinished parent.
-- Session reload/restart restores the cursor, done marks and expanded flags from
-  the session snapshot.
-- The sidebar panel no longer crashes React on the loading/empty/error branches.
-- Client bundle boot failure caused by injecting a package name where a service
-  short name is required.
-
-## [0.2.4] - 2026-12-03
+## [0.3.17]
 
 ### Added
+- `plan_books` catalog for cold-start discovery (book id, title, trigger), so a
+  new or member session can decide whether a book matches the task.
 
-- Fingerprint-based fork inheritance (replaced the 0.2.3 time-window
-  heuristic, which was not robust).
-
-## [0.2.3] - 2026-12-03
-
-### Added
-
-- Seeded-session auto-inheritance via same-cwd snapshots within a 2-minute
-  window (later replaced by fingerprints in 0.2.4).
-
-### Removed
-
-- The same-window heuristic in 0.2.4, with the reason recorded in the design
-  notes.
-
-## [0.2.2] - 2026-12-03
+## [0.3.16]
 
 ### Added
+- `plan_stats_void [node] [count] --reason`: declare a mis-attributed stretch
+  void — resets the pending stretch and (for a completed node) removes the last
+  recorded samples; append-only audit row. Nothing is silently rewritten.
+- Per-book `stats` opt-in (default off; `software-build` and `debugging` on). The
+  budget hook only evaluates expanded nodes from stats-enabled books, so it does
+  not become noise on guidance-only books.
+- Difficulty EWMA updated on every plan write, not only on completion.
 
-- One-shot session-start nudge; imperative first protocol line; clearer
-  completion-gate error.
-- `plan_reset` archive and atomic snapshot writes.
+### Changed
+- Usage fallback: one gentle hint after `DSH_TREE_USAGE_WARN_TURNS` (default 10)
+  turns without any `plan_*` call; any plan call resets the stretch. This is
+  book-agnostic and separate from budget statistics.
 
-## [0.2.1] - 2026-12-02
+## [0.3.15]
 
 ### Added
+- Cockpit: when more than one cursor exists, `plan_status` appends one title line
+  per cursor (active marked, task boundary noted). The sidebar's "完整树" remains
+  the single visual view.
+- "Shown is read": only full, untruncated guidance counts as read; a tree/is-read
+  theorem is documented in `docs/design.md`.
 
-- Tree-first sidebar panel, bilingual books, `doctor`, and the windowed view.
-- `plan_load` from book-only trees; loaded subtree roots become boundaries.
+## [0.3.14]
 
-## [0.2.0] - 2026-12-02
+### Changed
+- One behavioural session-start mechanism: the usage fallback. Dropped the
+  protocol "First action" imperative and the saved-plan condition; fresh, forked
+  and reloaded sessions all behave the same way.
 
-First public tag: session tree, node guidance, completion gates, book loading,
-cursors, and the read-only sidebar panel.
+## [0.3.13]
 
-## [0.1.0] - 2026-12-01
+### Fixed
+- Completion gate: a parent completes once every child's guidance text has been
+  read (expanded in any cursor), not when the children are done.
+- `plan_cursor shelve` with no cursor renders a one-line status instead of a
+  baseline-only tree.
 
-Initial MVP: one session tree, `plan_status` / `plan_complete` / `plan_goto` /
-`plan_cursor` / `plan_load`, book format, and the static protocol section.
+## [0.3.12]
+
+### Added
+- Adoption reminder (configurable steps) and a tidier sidebar header.
+
+## [0.3.11]
+
+### Added
+- `plan_domain_save` / `plan_domain_load` / `plan_promote`: de-project-ized
+  candidate trees with per-node provenance and an append-only promotion audit.
+
+## [0.3.10]
+
+### Added
+- Domain tree schema v2: domain trees + promotion edges + provenance rows.
+
+## [0.3.9]
+
+### Added
+- DB-size reminder hook (book-size parity notice).
+
+## [0.3.8]
+
+### Fixed
+- Sidebar endpoint falls back to the saved plan when session memory is empty.
+
+## [0.3.7]
+
+### Fixed
+- Skip the session-start reminder when a saved plan already exists.
+
+## [0.3.6]
+
+### Fixed
+- Keep the message-id fingerprint when migrating a legacy JSON snapshot, so fork
+  inheritance still works after upgrading storage.
+
+## [0.3.5]
+
+### Added
+- First behavioural session-start reminder (configurable step count).
+
+## [0.3.4]
+
+### Added
+- SQLite storage for plans, stats and lineage (`~/.dsh/tree-plan/tree-plan.db`),
+  with JSON fallback and one-time import of legacy snapshots.
+- Retention policy: keep forever; size notice via hook.
+
+## [0.3.3]
+
+### Added
+- Pluggable hook registry (`step` / `tool` points); built-in budget, book-change
+  and long-turn reminders register through it.
+
+## [0.3.2]
+
+### Changed
+- Removed the single-turn wall-clock reminder; kept budget and book-change
+  predicates.
+
+## [0.3.1]
+
+### Added
+- Built-in reminder hooks (budget, long turn, book change) and a per-node stats
+  sidecar under `lib/`.
+
+## [0.3.0]
+
+### Added
+- First public release: tree-shaped execution plan, guidance at the step,
+  completion gates, reusable git-managed book, fork inheritance by message-id
+  fingerprints, sidebar panel (`sidebarRightTabs`), bilingual books, read-only
+  state endpoint.

@@ -6,7 +6,7 @@ These are the few hard limits the code enforces. Each one exists to stop a speci
 |---|---|---|
 | 1 | There is no "delete tree" tool. The root node cannot be deleted; only cursors can be deleted. | Losing an in-flight plan, and the guidance position, by accident. |
 | 2 | `plan_complete` completes only the node under the **active cursor**. | Completing a step from an ambiguous position or a stale view. |
-| 3 | A node with children completes only after all children are done **and** the node was expanded in the context. | Silently skipping steps the agent never read. |
+| 3 | A node with children completes only after every child's text has entered context at least once and the node was expanded. Children do **not** need to be done. | Silently marking a step complete without its guidance ever being read. |
 | 4 | Batch completion must follow cursor order (leaf → parent); if any step fails, nothing is saved. | Half-applied completions and a corrupted cursor. |
 | 5 | A loaded subtree root is a **boundary**: auto-advance stops on it and never crosses into another subtree. | One task's chain silently continuing into a parallel task. |
 | 6 | Unknown node ids and unknown trees are rejected; a book tree cannot be loaded twice in the same session. | Typos silently moving the cursor; two copies of the same task. |

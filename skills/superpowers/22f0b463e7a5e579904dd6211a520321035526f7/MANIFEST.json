@@ -1,0 +1,10 @@
+{
+  "source": "obra/superpowers",
+  "repo": "https://github.com/obra/superpowers",
+  "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+  "fetched_at": "2026-12-04",
+  "license": "MIT (repository LICENSE)",
+  "skills": ["brainstorming", "writing-plans", "systematic-debugging", "test-driven-development", "verification-before-completion"],
+  "scope": "SKILL.md text only; scripts and resources are not vendored",
+  "hash_file": "SHA256SUMS"
+}

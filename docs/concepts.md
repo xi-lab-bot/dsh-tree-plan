@@ -16,7 +16,7 @@ The plugin is deliberately small. Six concepts, one object shape.
 ## Completion
 
 - Only the active cursor's node can be completed.
-- A node with children requires **all children done** and **the node shown at least once** (the agent has seen its children). The "shown" check exists so a parent is not marked done blind.
+- A node with children requires **every child's text read at least once** (expanded in any cursor) and **the node shown at least once**. Children do not need to be done: the gate guarantees the guidance entered context, not that the work was executed.
 - After completion the cursor moves to the next not-done sibling, descending to its first undone leaf; with no sibling it ascends to the parent and stops.
 - Batch form `nodes: [leaf, ..., parent]` completes a chain in one call; every step must be the current cursor; failure rolls the whole batch back. Batch is a round-trip optimization, not a gate bypass.
 

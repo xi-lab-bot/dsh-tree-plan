@@ -31,10 +31,10 @@ Early but usable. The core is deliberately small:
 - a static protocol section injected into the system prompt, so the context prefix stays cache-stable; views are returned as tool results at the tail;
 - a read-only sidebar panel (R2) showing exactly what is injected, plus the live tree/cursors/books;
 - bilingual books with independent agent and user languages (`DSH_TREE_AGENT_LANG`, `DSH_TREE_USER_LANG`);
-- one-shot session-start nudge when no plan exists yet, and automatic plan inheritance for fork/branch sessions (message-id fingerprint, no host changes);
+- usage fallback (10 turns without a plan tool, configurable), and automatic plan inheritance for fork/branch sessions (message-id fingerprint, no host changes);
 - `npm run doctor` to validate book trees (shape, ids, bilingual fields, internal refs).
 
-Not implemented yet: hooks (executable checks on node completion), write-back of distilled experience into the book, conditional text filtering, compression-aware views. See `docs/requirements-and-acceptance.md` for the phased requirements and `docs/design.md` for the mechanism.
+Built-in reminders (0.3.18): a usage fallback (10 turns without a plan call → one gentle hint) and a cost-budget hook that only applies to books marked `stats: true` (currently `software-build` and `debugging`). `plan_stats_void` declares a mis-attributed stretch void (pending stretch + optional recorded samples; append-only audit). Text only, never blocking; hooks are pluggable on `step` / `tool` points (`registerHook`). Not implemented yet: executable hooks, write-back of distilled experience into the book, conditional text filtering, compression-aware views. See `docs/requirements-and-acceptance.md` for the phased requirements and `docs/design.md` for the mechanism.
 
 ## Compatibility
 
@@ -121,6 +121,12 @@ The plan lives in the session, not in a document. To survive a plugin reload or 
 
 This uses DSH's synchronous session-event read, which is marked deprecated. If that API is missing or throws, auto-inheritance is skipped entirely - it never falls back to guessing; use `plan_inherit <source-session-id>` explicitly instead (it refuses to replace a plan with done nodes unless you pass `force:true`). Inheritance is always the latest saved state; there is no per-turn history to restore a historical branch point.
 
+## SQLite storage
+
+Session-side data (plans, per-node statistics, fork lineage) is stored in one SQLite database at `~/.dsh/tree-plan/tree-plan.db` (override with `DSH_TREE_DB`). The tree book stays plain-text git; the database is session/derived data and can be deleted without losing the book. Plans are kept forever; the plugin warns when the file grows large instead of deleting anything.
+
+`DSH_TREE_STORE=json` opts back into the 0.3.x JSON snapshots. If `node:sqlite` is unavailable, the plugin falls back to JSON automatically (one warning).
+
 ## Configuration
 
 All settings are environment variables, read at plugin load; defaults work with none set.
@@ -132,6 +138,7 @@ All settings are environment variables, read at plugin load; defaults work with 
 | `DSH_TREE_ALLOW_COMPLETE_UNEXPANDED` | unset (deny) | `1` allows completing a parent whose children were never shown. Intended for narrow automation only. |
 | `DSH_TREE_AGENT_LANG` | `en` | Language the agent reads the book guidance in (`en` or `zh`). |
 | `DSH_TREE_USER_LANG` | `zh` | Default language of the sidebar panel (`zh` or `en`); the panel has a 中/EN toggle. |
+| `DSH_TREE_ADOPTION_WARN_STEPS` | `5` | Steps without any plan tool before one short reminder (once per session). |
 | `DSH_TREE_NEXT_HINT` | unset (off) | `1` adds a "what to do next" hint to tool results and the sidebar. Off by default: the plan should not nudge a free agent. Can also be enabled with `{"nextHint": true}` in `<bookDir>/settings.json`. |
 
 ## Docs
@@ -154,11 +161,15 @@ Read-only checks: JSON shape, unique ids, no `:` in ids, non-empty titles, bilin
 
 | Tool | Purpose |
 | --- | --- |
-| `plan_status` | Print the tree view: root→cursor path, current node text, sibling texts, child titles. Lists loadable book trees. Call at session start and after every cursor move / completion. |
-| `plan_complete` | Complete the active cursor's node. Batch form: `nodes: [leaf, parent, ...]` completes a chain in one call (each target must be the current cursor; the whole batch is rolled back on failure). A parent requires all children done and expanded. Advances to the next sibling, else ascends to the parent. Stops at a loaded-subtree root (task boundary). |
+| `plan_status` | Print the tree view (window around the active cursor): path titles, current node text, steps ahead within a budget; when more than one cursor exists, a one-line-per-cursor cockpit is appended. Call at session start and after every cursor move / completion. |
+| `plan_complete` | Complete the active cursor's node. Batch form: `nodes: [leaf, parent, ...]` completes a chain in one call (each target must be the current cursor; the whole batch is rolled back on failure). A parent requires each child's text to have been read at least once (expanded in any cursor) and the node to be expanded; children need not be done. Advances to the next sibling, else ascends to the parent. Stops at a loaded-subtree root (task boundary). |
 | `plan_goto` | Move the active cursor to any node without changing completion. |
 | `plan_cursor` | Manage cursors: `new` (create shelved), `delete`, `activate` (one at a time), `shelve`. |
 | `plan_load` | Load a reusable tree from the book under a node (default: active cursor's node). The loaded root becomes a task boundary; the cursor does not enter it automatically. |
+| `plan_books` | Cold-start discovery: no arg lists the compact catalog (id + title + clipped trigger); a tree id returns that book's trigger and top-level sections. |
+| `plan_inherit` | Copy another session's last saved plan (fork/branch aid); refuses to overwrite a plan with done nodes unless `force:true`. |
+| `plan_stats_void` | Declare a mis-attributed stretch void (e.g. switched tasks without moving the cursor): resets the pending stretch and optionally removes recorded samples for one node; append-only audit. |
+| `plan_domain_save` / `plan_domain_load` / `plan_promote` | Domain candidate pool: save a de-project-ized tree, load it, record merge/reject decisions. SQLite storage required. |
 
 Node ids are the strings shown in `[brackets]` in the view. Titles may repeat; tools address only ids.
 
@@ -188,7 +199,7 @@ Node ids are the strings shown in `[brackets]` in the view. Titles may repeat; t
 }
 ```
 
-Rules: ids are unique, non-empty, and must not contain `:`; titles are non-empty. The view reveals a node's children when the cursor reaches it; completing a node with children requires its children to be done and expanded.
+Rules: ids are unique, non-empty, and must not contain `:`; titles are non-empty. The view reveals a node's children when the cursor reaches it; completing a node with children requires each child's text to have been read at least once and the node to be expanded (children need not be done).
 
 ## Design notes
 
