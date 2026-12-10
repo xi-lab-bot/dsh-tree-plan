@@ -3,7 +3,7 @@
 All notable changes to `dsh-tree-plan`. The public repo ships one release commit
 per version; the private work repo keeps the full history.
 
-## [0.3.19] (unreleased)
+## [0.4.0] (2026-12-10)
 
 ### Added
 - Failure posture documented in README: registration fail-open, storage quarantine,
