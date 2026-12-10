@@ -19,7 +19,7 @@ Let an agent walk a reusable **tree of guidance**: a session starts from a root 
 
 ## Semantics: shown is read
 
-The model's attention covers every token in the context window, so "was shown", "is in context" and "was read" are three faces of one fact (principal, m06731). There is no independent "the model did not read it" state to track. Implementation consequences: (1) one record — `shown` — is enough; do not model three states; (2) a completion gate may rely on `shown`; (3) truncation is the only false positive: partially clipped text never entered the window, so only full, untruncated renders count as `shown`; (4) folded-away text left the window, but its `shown` history remains valid evidence of what was once attended to.
+The model's attention covers every token in the context window, so "was shown", "is in context" and "was read" are three faces of one fact. There is no independent "the model did not read it" state to track. Implementation consequences: (1) one record — `shown` — is enough; do not model three states; (2) a completion gate may rely on `shown`; (3) truncation is the only false positive: partially clipped text never entered the window, so only full, untruncated renders count as `shown`; (4) folded-away text left the window, but its `shown` history remains valid evidence of what was once attended to.
 
 ## Terms
 
@@ -37,7 +37,7 @@ The model's attention covers every token in the context window, so "was shown", 
 
 ## Impact map (requirement → surfaces → evidence)
 
-The map is part of the requirements, not a separate artifact (m04738). If a row has no evidence, the requirement is not accepted.
+The map is part of the requirements, not a separate artifact. If a row has no evidence, the requirement is not accepted.
 
 | Requirement / principle | Affected surfaces | Evidence | Main risk |
 | --- | --- | --- | --- |
@@ -62,7 +62,7 @@ The map is part of the requirements, not a separate artifact (m04738). If a row 
 
 Session starts with the root tree; `plan_status` shows path/current/siblings/children; completing a leaf advances; completing the last child lands on the parent; a parent cannot complete before its children; a task boundary stops advance.
 
-**Accepted when**: the loop above works in a live session and tests cover advance, parent gating, boundary stop. Session start: if the first five steps pass without any plan tool call, one short reminder is injected; this is behaviour-based, so fresh, forked, and reloaded sessions behave the same (m05077, m06061).
+**Accepted when**: the loop above works in a live session and tests cover advance, parent gating, boundary stop. Session start: if ten turns pass without any plan tool call, one short reminder is injected; this is behaviour-based, so fresh, forked, and reloaded sessions behave the same.
 
 ### R1 — usable core (delivered 2026-12-01)
 
@@ -162,15 +162,4 @@ Accepted when (when implemented): restart/fork/reload restore identical plans th
 
 ## Change log
 
-- 2026-12-01 — R0/R1 implemented; first public commit.
-- 2026-12-02 — R2: sidebar panel, bilingual books, content-height layout rule, client-inject fix; version 0.2.0.
-- 2026-12-02 — R2.5 designed: DFS view window + injection timing (implementation pending); docs updated before code.
-- 2026-12-03 — user stories + impact map added; status/R2.5/R7 drift fixed; first-hand inputs recorded (m04738/m05018/m05041).
-- 2026-12-03 — F2 resolved: one-time pre-step nudge when no plan/snapshot; F5 books translated; protocol lead sentence; completion error hint (m05077).
-- 2026-12-04 — session-start nudge replaced by a usage fallback; storage MVP 0.3.4; reminder 0.3.5 (m06061).
-- 2026-12-07…09 — gate revised to "children text read" (0.3.13); one behavioural reminder (0.3.14); cockpit (0.3.15).
-- 2026-12-08 — usage fallback settled at 10 turns, any plan call resets (m06820–m06827); stats gated per book, `plan_stats_void` (0.3.16).
-- 2026-12-10 — `plan_books` catalog (0.3.17), compact two-level catalog (0.3.18).
-- 2026-12-03 — hooks implemented (budget/book reminders; 0.3.3 adds a registration layer); 48 tests.
-- 2026-12-04 — storage/domain-book direction recorded (proposed; DB = derived cache; candidates/provenance reserved; distillation design only).
-- 2026-12-04 — storage implemented (0.3.4): SQLite for plans/stats/lineage with JSON fallback and one-time import; book unchanged.
+See `CHANGELOG.md`; it is the single history for the plugin.

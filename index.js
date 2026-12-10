@@ -28,6 +28,8 @@ import { renderCockpit, renderFullTree, renderView } from './lib/view.js';
 import { evaluatePoint, makeAnchor, updateDifficulty, usageTotal } from './lib/hooks.js';
 import { configureStorage, dbSizeBytes, getStorage } from './lib/storage.js';
 
+let STORAGE_NOTICE = null;
+
 export const name = 'dsh-tree-plan';
 export const inject = ['tools'];
 
@@ -323,7 +325,12 @@ export function apply(ctx) {
   const cfg = loadConfig();
   const storage = configureStorage(cfg.storage === 'json' ? null : cfg.dbPath);
   if (storage.error !== undefined) {
-    console.warn(`[tree-plan] SQLite storage unavailable (${storage.error}); falling back to JSON snapshots.`);
+    STORAGE_NOTICE = storage.quarantined !== undefined
+      ? `SQLite database was corrupt; moved to ${storage.quarantined} and JSON snapshots are in use.`
+      : `SQLite storage unavailable (${storage.error}); JSON snapshots are in use.`;
+    console.warn(`[tree-plan] ${STORAGE_NOTICE}`);
+  } else {
+    STORAGE_NOTICE = null;
   }
   // Session-start reminder: if the agent has spent the first steps without
   // calling any plan tool (fresh session, fork, reload), inject one short
@@ -512,7 +519,8 @@ export function apply(ctx) {
       const view = state.cursors.length > 1
         ? `${window}\n\n${renderCockpit(state, { lang: config.agentLang })}`
         : window;
-      return ok(state, `Active cursor ${cursor.id} @ ${resolveTitle(node, config.agentLang) || cursor.node}. ${hint}`, config, view);
+      const storageNote = STORAGE_NOTICE === null ? '' : ` [storage] ${STORAGE_NOTICE}`;
+      return ok(state, `Active cursor ${cursor.id} @ ${resolveTitle(node, config.agentLang) || cursor.node}. ${hint}${storageNote}`, config, view);
     },
   }));
 

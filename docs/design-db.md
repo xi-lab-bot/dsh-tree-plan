@@ -25,74 +25,20 @@ Constraints: single machine, one human, multiple sessions in one DSH process; Wi
 
 ## 3. Schema (v1)
 
-```sql
-CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+Tables (column definitions live in `lib/storage.js`, the single source):
 
-CREATE TABLE sessions (
-  id            TEXT PRIMARY KEY,
-  parent_id     TEXT,
-  cwd           TEXT NOT NULL,
-  created_at    INTEGER NOT NULL,
-  last_seen_at  INTEGER NOT NULL
-);
+| Table | Holds |
+| --- | --- |
+| `meta` | schema version and book fingerprints |
+| `sessions` | session id, cwd, created time, parent session id, inherited-from info |
+| `plans` | one row per session: tree JSON, cursors JSON, rev, difficulty, hook state |
+| `node_stats` | per (tree, node): samples, mean tokens, mean rounds |
+| `lineage` | session fingerprints (for fork inheritance) |
+| `books` | book catalog rows (tree, name, scope, source) |
+| `domain_trees` | de-project-ized plan copies (candidate pool) with session provenance |
+| `promotions` | audit edges from a domain node to a global node (merge/reject) |
 
-CREATE TABLE plans (
-  session_id    TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
-  rev           INTEGER NOT NULL,
-  tree_json     TEXT NOT NULL,
-  cursors_json  TEXT NOT NULL,
-  difficulty    REAL NOT NULL DEFAULT 1.0,
-  hook_json     TEXT NOT NULL DEFAULT '{}',
-  updated_at    INTEGER NOT NULL
-);
-
-CREATE TABLE node_stats (
-  tree          TEXT NOT NULL,
-  node_id       TEXT NOT NULL,
-  samples       INTEGER NOT NULL DEFAULT 0,
-  mean_tokens   REAL NOT NULL DEFAULT 0,
-  mean_rounds   REAL NOT NULL DEFAULT 0,
-  updated_at    INTEGER NOT NULL,
-  PRIMARY KEY (tree, node_id)
-);
-
-CREATE TABLE lineage (
-  session_id    TEXT NOT NULL,
-  fingerprint   TEXT NOT NULL,
-  created_at    INTEGER NOT NULL
-);
-CREATE INDEX lineage_fp ON lineage(fingerprint);
-
-CREATE TABLE books (
-  tree          TEXT PRIMARY KEY,
-  name          TEXT,
-  scope         TEXT NOT NULL DEFAULT 'global',
-  source        TEXT,
-  fingerprint   TEXT,
-  updated_at    INTEGER NOT NULL
-);
-
-CREATE TABLE domain_trees (
-  id            TEXT PRIMARY KEY,
-  scope         TEXT NOT NULL,            -- session | project | person
-  name          TEXT,
-  tree_json     TEXT NOT NULL,
-  provenance_json TEXT NOT NULL,
-  created_at    INTEGER NOT NULL,
-  updated_at    INTEGER NOT NULL
-);
-
-CREATE TABLE promotions (
-  id            INTEGER PRIMARY KEY AUTOINCREMENT,
-  domain_session TEXT, domain_tree TEXT, domain_node TEXT,
-  global_tree   TEXT, global_node TEXT,
-  decision      TEXT NOT NULL,
-  evidence      TEXT,
-  created_at    INTEGER NOT NULL
-);
-```
-
-JSON blobs for `tree_json`/`cursors_json`: the plan is read and written as one unit per tool call; a normalized node table would add joins and partial-write risk without any query need. Statistics, lineage and promotions are the data we query, so they are rows.
+The schema is versioned in `meta.schema_version`; migrations run at open.
 
 ## 4. Why not the alternatives
 

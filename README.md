@@ -36,6 +36,27 @@ Early but usable. The core is deliberately small:
 
 Built-in reminders (0.3.18): a usage fallback (10 turns without a plan call → one gentle hint) and a cost-budget hook that only applies to books marked `stats: true` (currently `software-build` and `debugging`). `plan_stats_void` declares a mis-attributed stretch void (pending stretch + optional recorded samples; append-only audit). Text only, never blocking; hooks are pluggable on `step` / `tool` points (`registerHook`). Not implemented yet: executable hooks, write-back of distilled experience into the book, conditional text filtering, compression-aware views. See `docs/requirements-and-acceptance.md` for the phased requirements and `docs/design.md` for the mechanism.
 
+## Failure posture and rollback
+
+The plugin is fail-open by design: a missing DSH surface degrades one feature, it
+never corrupts plan state.
+
+- **Registration** — tools always register. The sidebar endpoint and the system
+  prompt section are guarded by `ctx.inject`; if `webServer` or `systemPrompt` is
+  absent (or removed by a future DSH), the panel/protocol is skipped and the rest
+  keeps working.
+- **Storage** — if `~/.dsh/tree-plan/tree-plan.db` is corrupt, it is moved to
+  `tree-plan.db.corrupt-<timestamp>` (never deleted), `plan_status` reports the
+  fallback, and snapshots continue in JSON. If `node:sqlite` is unavailable, the
+  plugin starts in JSON mode silently (`DSH_TREE_STORAGE=json` forces it).
+- **Book** — an invalid or missing tree never crashes a session: `plan_load`
+  returns an error with the tree name, `plan_refresh` re-reads text from the book
+  and keeps structure/done/cursors.
+- **Rollback** — `dsh plugin remove` then install the previous version tarball;
+  the book is plain git (`~/.dsh/tree-book`), session snapshots are under
+  `~/.dsh/tree-plan/sessions/`, and a newer database can be quarantined by
+  starting with `DSH_TREE_STORAGE=json` if a downgrade refuses the schema.
+
 ## Compatibility
 
 - **DSH**: tested on `0.2.2-rc.1`. The plugin only uses public surfaces (`tools`, `systemPrompt`, `agent/pre-step`, `webServer`, client `sidebarRightTabs`/`slots`). Later RCs (rc.2–rc.5) are known to have an identical session layer but were not individually started against this plugin.
@@ -138,7 +159,7 @@ All settings are environment variables, read at plugin load; defaults work with 
 | `DSH_TREE_ALLOW_COMPLETE_UNEXPANDED` | unset (deny) | `1` allows completing a parent whose children were never shown. Intended for narrow automation only. |
 | `DSH_TREE_AGENT_LANG` | `en` | Language the agent reads the book guidance in (`en` or `zh`). |
 | `DSH_TREE_USER_LANG` | `zh` | Default language of the sidebar panel (`zh` or `en`); the panel has a 中/EN toggle. |
-| `DSH_TREE_ADOPTION_WARN_STEPS` | `5` | Steps without any plan tool before one short reminder (once per session). |
+| `DSH_TREE_USAGE_WARN_TURNS` | `10` | Turns without any plan tool before one reminder; any plan call resets it. |
 | `DSH_TREE_NEXT_HINT` | unset (off) | `1` adds a "what to do next" hint to tool results and the sidebar. Off by default: the plan should not nudge a free agent. Can also be enabled with `{"nextHint": true}` in `<bookDir>/settings.json`. |
 
 ## Docs

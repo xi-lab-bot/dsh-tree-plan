@@ -1,6 +1,6 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -35,6 +35,19 @@ after(() => {
 
 test('sqlite storage opens and migrates', () => {
   open();
+});
+
+test('corrupt database is quarantined and falls back to JSON', () => {
+  const badDir = mkdtempSync(join(tmpdir(), 'tree-plan-corrupt-'));
+  const badPath = join(badDir, 'bad.db');
+  writeFileSync(badPath, 'this is definitely not a sqlite database');
+  const result = configureStorage(badPath);
+  assert.equal(result.kind, 'json');
+  assert.match(result.error ?? '', /not a database|malformed/i);
+  assert.equal(typeof result.quarantined, 'string');
+  assert.ok(existsSync(result.quarantined));
+  assert.equal(getStorage(), null);
+  rmSync(badDir, { recursive: true, force: true });
 });
 
 test('plan roundtrip through sqlite', () => {

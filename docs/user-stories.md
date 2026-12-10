@@ -1,7 +1,7 @@
 # User stories and the requirements walk-through
 
 - Version: 0.1 (2026-12-03)
-- Status: first pass. This document did not exist before m05018; the requirements were written feature-first, not task-first.
+- Status: first pass. The requirements were written feature-first, not task-first.
 - Companion: `requirements-and-acceptance.md` (requirements + impact map), `design.md` (mechanism), `concepts.md` (terms).
 
 ## Why user stories here
@@ -20,8 +20,8 @@ A story is accepted only when its check is executable (a tool call, a test, a pa
 
 **A1 — Know the current step at session start.**
 As an agent starting a task, I want the plan's current step and its "done" guidance without reading a long document, so that my first action is correct.
-Acceptance: if the first five steps pass without any plan tool call, one short reminder appears (fresh, forked, and reloaded sessions alike); `plan_status` then shows the path, the current node's full text and the next hint.
-F2 resolved 2026-12-03, refined 2026-12-04: a behaviour-based session-start reminder (5 steps without a plan tool (configurable)) removes reliance on protocol discipline and treats forks uniformly.
+Acceptance: if ten turns pass without any plan tool call, one short reminder appears (fresh, forked, and reloaded sessions alike); `plan_status` then shows the path, the current node's full text and the next hint.
+F2 resolved 2026-12-03, refined 2026-12-04: a behaviour-based session-start reminder (10 turns without a plan tool (configurable)) removes reliance on protocol discipline and treats forks uniformly.
 
 **A2 — Advance without hunting.**
 As an agent, I want completing a step to move the cursor forward automatically, so that I do not spend rounds finding the next step.
@@ -103,7 +103,7 @@ Acceptance: `title_zh`/`text_zh` on the same object; missing translation falls b
 | id | severity | finding | action |
 | --- | --- | --- | --- |
 | F1 | process | No user stories existed; requirements were feature-shaped. | fixed by this document |
-| F2 | high | A fresh session had no plan until a plan tool was called; R0 says "session starts with the root tree". | fixed 2026-12-03; refined 2026-12-04: behaviour-based reminder after 5 steps without a plan tool (configurable), uniform for fresh/fork/reload |
+| F2 | high | A fresh session had no plan until a plan tool was called; R0 says "session starts with the root tree". | fixed 2026-12-03; refined 2026-12-04: behaviour-based reminder after 10 turns without a plan tool (configurable), uniform for fresh/fork/reload |
 | F3 | medium | Docs drift: header status, R2.5 "implementation pending", R2 acceptance still described the removed cursor list, R7 absent. | fixed in requirements doc |
 | F4 | medium | Book drift: task-dispatch told the agent to use removed `plan_writeback`; live root r4/r4-2 referenced an unimplemented "workspace derivation". | fixed in the live book |
 | F5 | medium | `software-build` (15 nodes) and `task-dispatch` (9 nodes) have zero zh fields; the 中 toggle shows English for the agent's own operating books. | pending translation |

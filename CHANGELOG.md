@@ -3,6 +3,18 @@
 All notable changes to `dsh-tree-plan`. The public repo ships one release commit
 per version; the private work repo keeps the full history.
 
+## [0.3.19] (unreleased)
+
+### Added
+- Failure posture documented in README: registration fail-open, storage quarantine,
+  book errors, rollback steps.
+
+### Fixed
+- A corrupt SQLite database is now moved to `tree-plan.db.corrupt-<timestamp>`
+  (never deleted), the plugin falls back to JSON snapshots, and `plan_status`
+  reports the fallback once per process.
+- Test: corrupt DB quarantine + JSON fallback (65 tests).
+
 ## [0.3.18]
 
 ### Changed

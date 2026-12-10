@@ -205,7 +205,7 @@ diff in round 1, and the plugin offers no N/A mark (D3). Batching worked once ch
 - `skills/` — 10 `SKILL.md` + `SHA256SUMS` + `MANIFEST.json` + licenses, one folder per source/commit.
 - `examples/books/superpowers-skills.json` — 69 nodes, 46,297 chars of text.
 - `examples/books/anthropics-skills.json` — 85 nodes, 61,645 chars of text.
-- `docs/intake-round-1.md` — this report.
+- `docs/research/round-1-skills-intake.md` — this report.
 
 ## 11. Maintainer review (2026-12-04, Watson)
 
