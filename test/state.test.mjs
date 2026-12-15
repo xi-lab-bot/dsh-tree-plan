@@ -8,7 +8,6 @@ import {
   completeNode,
   ensureState,
   forgetMemory,
-  inheritState,
   saveState,
   findNode,
   gotoNode,
@@ -258,39 +257,6 @@ test('session snapshot restores done marks and reset clears it', async () => {
   }
 });
 
-test('plan inheritance copies the source snapshot, provenance, and refuses to clobber progress', () => {
-  const loadBook = () => book;
-  const source = ensureState('s-inherit-source', loadBook);
-  gotoNode(source, 'r1a');
-  const completed = completeNode(source, 'r1a');
-  assert.equal(completed.error, undefined);
-  saveState(source);
-
-  forgetMemory('s-inherit-source');
-  const child = ensureState('s-inherit-child', loadBook);
-  assert.equal(findNode(child.tree.root, 'r1a')?.done, false, 'a fresh session starts empty');
-
-  const inherited = inheritState('s-inherit-child', 's-inherit-source', { loadBookTree: null });
-  assert.equal(inherited.error, undefined);
-  const state = inherited.state;
-  assert.equal(state.session, 's-inherit-child');
-  assert.equal(state.inheritedFrom.session, 's-inherit-source');
-  assert.equal(findNode(state.tree.root, 'r1a')?.done, true, 'done marks are copied');
-  assert.equal(activeCursor(state)?.node, activeCursor(source)?.node, 'the cursor is copied');
-
-  const again = inheritState('s-inherit-child', 's-inherit-source');
-  assert.match(again.error ?? '', /force:true/);
-
-  const forced = inheritState('s-inherit-child', 's-inherit-source', { force: true });
-  assert.equal(forced.error, undefined);
-
-  const missing = inheritState('s-inherit-child', 's-does-not-exist');
-  assert.match(missing.error ?? '', /No saved plan/);
-
-  resetState('s-inherit-child');
-  resetState('s-inherit-source');
-});
-
 test('a seeded session inherits the plan whose fingerprint matches the inherited prefix', () => {
   const loadBook = () => book;
   const parent = ensureState('s-fp-parent', loadBook, null, { cwd: '/work/fp' });
@@ -392,15 +358,4 @@ test('the longest matching fingerprint wins', () => {
   resetState('s-fp-short');
   resetState('s-fp-long');
   resetState('s-fp-longest');
-});
-
-test('toDomainTree strips progress fields and keeps bilingual text', async () => {
-  const { toDomainTree } = await import('../lib/state.js');
-  const tree = { id: 'root', name: 'x', root: { id: 'r', title: 'R', title_zh: '根', text: 't', text_zh: '文', done: true, doneAt: 1, children: [{ id: 'a', title: 'A', text: '', stale: true, boundary: true }] } };
-  const out = toDomainTree(tree);
-  assert.equal(out.root.done, undefined);
-  assert.equal(out.root.children[0].stale, undefined);
-  assert.equal(out.root.children[0].boundary, undefined);
-  assert.equal(out.root.title_zh, '根');
-  assert.equal(out.name, 'x');
 });

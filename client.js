@@ -301,15 +301,11 @@ window.__ModuleLoader__.load({
       }
 
       const state = snapshot.data;
-      const nextLine = state.next && state.next.hint
-        ? h('div', { style: { ...STYLE.meta, opacity: 0.6, flex: '0 0 auto' } }, `next: ${state.next.hint}`)
-        : null;
       const treeBody = state.treeText;
       return h(
         'div',
         { style: STYLE.root },
         header(),
-        nextLine,
         h(Section, {
           label: L.full,
           hint: `${treeBody.length} ${L.chars}`,

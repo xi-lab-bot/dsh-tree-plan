@@ -65,7 +65,9 @@ function checkTree(tree, file, errors, warnings) {
     if (node.text_zh !== undefined && node.text === undefined) errors.push(`${where}: ${label}: text_zh without text (canonical text is required)`);
     if (node.done === true) errors.push(`${where}: ${label}: books must not contain done nodes`);
     if (node.boundary !== undefined) errors.push(`${where}: ${label}: books must not author boundary (set at load time)`);
-    if (typeof node.text === 'string' && node.text.length > MAX_TEXT) warnings.push(`${where}: ${label}: text is ${node.text.length} chars (> ${MAX_TEXT}); consider splitting`);
+    if (typeof node.text === 'string' && node.text.length > MAX_TEXT) {
+      warnings.push(`${where}: ${label}: text is ${node.text.length} chars (> ${MAX_TEXT}); consider splitting`);
+    }
     if (typeof node.text === 'string' && /[（(]\s*m0\d{3,4}/.test(node.text)) warnings.push(`${where}: ${label}: text contains an internal message ref (m0xxx); provenance belongs in the private design record, not the book`);
     if (Array.isArray(node.children)) {
       for (const child of node.children) stack.push([child, `${path}${node.id ? `/${node.id}` : ''}`]);

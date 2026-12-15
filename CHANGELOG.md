@@ -3,7 +3,71 @@
 All notable changes to `dsh-tree-plan`. The public repo ships one release commit
 per version; the private work repo keeps the full history.
 
+## [0.5.0] (2026-12-15)
+
+First public release since 0.4.0. It ships the 0.4.3 line under the public
+minor-version rule; the functional changes are listed under [0.4.3] below.
+
+### Changed
+- Public release of the seven-tool Tree Plan: statistics, conditional text,
+  domain tools, the inheritance tool, the next-hint option, and `plan_books` are
+  removed; book trees are listed by `plan_load` with no argument.
+- Release documentation cleanups: corrected the storage-mode variable name and
+  dropped the obsolete `stats` example key.
+
+## [0.4.3] (private dogfood; released as 0.5.0)
+
+### Removed
+- Statistics and measurement machinery: node stats sidecar, token/round
+  attribution, `difficulty`, `plan_stats_void`, the cost-budget hook, the DB-size
+  hook, and the usage fallback reminder. The budget hook never fired on real work
+  (it needed a stored mean) and the mechanism saw no real use.
+- `plan_inherit`, the conditional-text filter (`#if`, `plan_conditions`,
+  `lib/conditions.js`, domain-key declarations and session values), the
+  `nextHint` option (`lib/next.js`), and `DSH_TREE_ALLOW_COMPLETE_UNEXPANDED`.
+  Conditional text mixed session-specific facts into static book guidance; it is
+  not part of the contract anymore.
+- Domain tools (`plan_domain_save`/`plan_domain_load`/`plan_promote`) and the
+  domain tables/provenance in storage.
+- `plan_books` (merged into `plan_load`: no argument lists the book trees).
+
+### Changed
+- Tools are now seven: `plan_status`, `plan_complete`, `plan_goto`, `plan_cursor`,
+  `plan_load`, `plan_refresh`, `plan_reset`.
+- Storage schema keeps `sessions`, `plans`, `plan_archive`, `lineage`, `meta`;
+  statistics/domain tables are no longer created.
+- Hooks keep only the pluggable `step`/`tool` framework and the book-changed notice.
+- Tests: 48 (removed conditions/next/inherit/stats/domain cases).
+
+## [0.4.2] (unreleased — private, dogfood)
+
+### Removed
+- Controlled documents (R8) are withdrawn before release: a node-level `docs:`
+  pointer needs manual project-specific binding inside a generic book, which is
+  the usability problem the feature meant to solve. Git keeps the implementation
+  (`git revert e4ec651` restores it); the reminder is better served by plain book
+  text. Conditional text (R5) is unaffected.
+
+## [0.4.1] (unreleased — private, dogfood)
+
+This private dogfood version introduced conditional text (R5) and the domain
+tools. Those were removed again in 0.4.3; the subsequent public release is 0.5.0.
+
+### Added
+- Conditional text (R5): line-based `#if <expr>` … `#endif` blocks in node
+  text, filtered against session context. Declarations live in domain trees
+  (`plan_domain_save conditions=...`, registered by `plan_domain_load`);
+  values are session-scoped (profile file via `DSH_TREE_CONDITIONS_FILE`,
+  overridden by `plan_conditions`). Undeclared/conflicting keys fail hidden;
+  unbalanced blocks fail closed. Conditional text does not count toward the
+  hard node limit; the doctor warns when it is unusually long.
+- `plan_conditions` tool: list declarations/values/uses, set/unset values.
+- Tests: `test/conditions.test.mjs` (13 cases; 78 total).
+
 ## [0.4.0] (2026-12-10)
+
+Versioning: private repo uses patch versions (`0.4.1`, `0.4.2`, …); a public
+release bumps the minor version (`0.5.0`).
 
 ### Added
 - Failure posture documented in README: registration fail-open, storage quarantine,

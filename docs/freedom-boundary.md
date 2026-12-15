@@ -22,13 +22,13 @@ A gate without a working escape is a defect, not a feature (D1 was exactly that)
 
 ## Class 2 — defaults and hints (not gates)
 
-Windowed view, `next` hint, budget/round reminders, adoption reminder, `plan_status`-first
-protocol, doctor warnings, panel layout. They inform; they never refuse.
+Windowed view, `plan_status`-first protocol, book-changed reminder, doctor warnings,
+panel layout. They inform; they never refuse.
 
 ## Class 3 — escapes (must exist and be tested)
 
 `plan_reset` (archived), reading a child before completing its parent, cursor `shelve`/`activate`,
-`plan_inherit --force`, direct file + git for the book.
+direct file + git for the book.
 
 ## Applied to the round-1 dogfood defects
 

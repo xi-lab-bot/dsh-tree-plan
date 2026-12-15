@@ -1,7 +1,7 @@
 # Requirements and acceptance
 
-- Version: 0.2 (2026-12-02)
-- Status: R0, R1, R2, R2.5, R3, R7 delivered; R4–R6 planned (2026-12-03)
+- Version: 0.3 (2026-12-15)
+- Status: R0, R1, R2, R2.5, R3, R7 delivered; R4, R6 planned. Conditional text, domain tools, statistics/usage reminders and controlled documents were removed in 0.4.3 — the plugin is deliberately tree + book + view + session snapshot + fork inheritance again.
 - Companion documents: `design.md` (mechanism), `concepts.md` (terms), `boundaries.md` (hard limits)
 
 ## One-sentence goal
@@ -41,18 +41,18 @@ The map is part of the requirements, not a separate artifact. If a row has no ev
 
 | Requirement / principle | Affected surfaces | Evidence | Main risk |
 | --- | --- | --- | --- |
-| R0 loop (start, complete, advance, parent gate, boundary) | `lib/state.js` (`completeNode`, `advanceAfterComplete`), `lib/view.js`, `index.js` pre-step session-start reminder | `test/state.test.mjs`; live smoke | fixed by the behaviour-based reminder (F2) |
+| R0 loop (start, complete, advance, parent gate, boundary) | `lib/state.js` (`completeNode`, `advanceAfterComplete`), `lib/view.js`, `index.js` pre-step book-changed hook | `test/state.test.mjs`; live smoke | fixed by the read-based completion gate (F2) |
 | R1 ids, batch, cursors, load | `lib/state.js`, `index.js`, `lib/view.js` | state tests, smoke | batch crossing parents is a default, not configurable |
 | R2 sidebar (tree, injection sections, i18n toggle) | `client.js`, `index.js` endpoint, `lib/i18n.js` | endpoint JSON, screenshots | client boot depends on service short-name inject; no client unit tests |
 | R2.5 window + injection timing | `lib/view.js`, `index.js` protocol | `test/window.test.mjs` (5) | budget never exercised on a large book; later-sibling text may dominate |
-| R3 reminder hooks (built-in) | delivered 0.3.2; usage fallback + stats gating + void 0.3.16; `plan_books` 0.3.17–0.3.18 | `test/hooks.test.mjs` (6) | wording only, never blocks; no executables in MVP |
+| R3 reminder hooks (built-in) | `lib/hooks.js` (`registerHook`, `evaluatePoint`); book-changed notice in `index.js` pre-step | `test/hooks.test.mjs` | wording only, never blocks; no executables |
 | R4 write-back + bloat | not implemented | — | project facts leaking into the book |
-| R5 conditional text | not implemented (separate pre-filter) | — | filter syntax and counts |
+| R5 conditional text | removed in 0.4.3 | — | session-dependent info belongs in plan nodes/session state, not in book templates |
 | R6 compression-aware views | not implemented | — | coupling to billion's fold events |
-| R7 persistence + branch inheritance | `lib/state.js` (`saveState`/`loadSnapshot`/`inheritState`), `index.js` (`plan_inherit`) | `test/state.test.mjs` (roundtrip, inherit, force) | manual source id; no TTL; non-atomic write |
+| R7 persistence + branch inheritance | `lib/state.js` (`saveState`/`loadSnapshot`), `lib/storage.js`, `index.js` auto-inherit | `test/state.test.mjs`, `test/storage.test.mjs` | deprecated event-read API; no TTL |
 | Freedom principle | `plan_goto`, `plan_cursor` | state tests | agents may park cursors and forget them (view marks all) |
 | Cache principle | static protocol section; tool-tail views | design.md, protocol text | per-step injection creeping back in |
-| Book authority | `lib/book.js`, `scripts/doctor.js`, tree-book git | doctor on 9 live trees / 7 examples | project facts drifting into nodes |
+| Book authority | `lib/book.js`, `scripts/doctor.js`, tree-book git | doctor on examples and the live book | project facts drifting into nodes |
 | i18n | `lib/i18n.js`, `lib/view.js`, `client.js` | i18n tests | two operating books untranslated (F5) |
 | Privacy (no network) | docs `boundaries.md`, `feedback.md` | inspection only | no automated check (F11) |
 
@@ -60,9 +60,9 @@ The map is part of the requirements, not a separate artifact. If a row has no ev
 
 ### R0 — minimal loop (delivered 2026-12-01)
 
-Session starts with the root tree; `plan_status` shows path/current/siblings/children; completing a leaf advances; completing the last child lands on the parent; a parent cannot complete before its children; a task boundary stops advance.
+Session starts with the root tree; `plan_status` shows path/current/siblings/children; completing a leaf advances; completing the last child lands on the parent; a parent can complete only after every child's text has been read; a task boundary stops advance.
 
-**Accepted when**: the loop above works in a live session and tests cover advance, parent gating, boundary stop. Session start: if ten turns pass without any plan tool call, one short reminder is injected; this is behaviour-based, so fresh, forked, and reloaded sessions behave the same.
+**Accepted when**: the loop above works in a live session and tests cover advance, parent gating, boundary stop. There is no session-start reminder; the only built-in hook notice is the book-changed reminder.
 
 ### R1 — usable core (delivered 2026-12-01)
 
@@ -93,19 +93,11 @@ past sibling titles appear without their text; the budget truncates the tail, ne
 the active node; a leaf cursor yields later-sibling text; tests cover the window;
 and no injection path exists outside tool results.
 
-### R3 — built-in reminder hooks (delivered 0.3.1; usage fallback, stats gating and `plan_stats_void` in 0.3.16)
+### R3 — built-in reminder hooks (delivered 0.3.1; usage/stats/void reminders removed 0.4.3)
 
-No blocking, and no executables in the MVP. Two independent reminders: (a) **usage fallback** — after `DSH_TREE_USAGE_WARN_TURNS` (default 10) turns without any `plan_*` call, one hint per stretch; any plan call resets it (book-agnostic; replaces the one-shot adoption reminder); (b) **cost budget** — only when at least one currently expanded node belongs to a book with `stats: true` (default off; `software-build` and `debugging` are on); the expected budget comes only from those nodes' recorded means. Hooks register on a point (`step` or `tool`); each hook owns its predicate and renderer, and the evaluator runs every hook on that point and merges the matched notices once per step. At each model-step boundary the plugin evaluates the `step` hooks together:
+No blocking, and no executables. Hooks register on a point (`step` or `tool`); each hook owns its predicate and renderer, and the evaluator runs every hook on that point once per step boundary, merging matched notices into one user-role message with a cooldown (`DSH_TREE_HOOK_COOLDOWN_STEPS`, default 20). The only built-in hook is **book changed outside the plugin** — the tree-book fingerprint differs from the hash in the session snapshot → one notice suggesting `plan_status` and `plan_refresh`. `DSH_TREE_HOOKS=0` disables hooks. Statistics, usage fallback, cost budgets and `plan_stats_void` were removed: they depended on a measurement apparatus that was never exercised in real sessions.
 
-1. **over budget** — since the last **write** to the plan state (complete/goto/cursor/load/reset/inherit/refresh; a read-only `plan_status` does not reset it), the task's cumulative tokens exceed `1.5 × difficulty × Σ mean_tokens(expanded nodes from `stats: true` books)`; `difficulty` is a session-local EWMA (α = 0.1, clamped to [0.5, 3]) of observed vs expected tokens, stored in the session snapshot and never in the book; rounds/tool-calls are the fallback while token data is unavailable;
-2. **book changed outside the plugin** — the tree-book hash differs from the hash in the session snapshot → one notice;
-3. **completion hints** — `plan_complete` appends "remaining leaves" / "incomplete children" hints to its tool result (tool-triggered, not a hook runner).
-
-Node statistics back the budget: each node carries a global `stats: {samples, mean_tokens, mean_rounds}`, stored in a sidecar `trees/<name>.stats.json` that is part of the book and committed in batches at task end. A batch completion splits the segment's tokens/rounds across the completed nodes proportional to their current means (equal share when a mean is missing), then updates the means incrementally.
-
-A declaration tool `plan_stats_void [node] [count] --reason` resets the pending stretch (so it is not attributed) and, for a completed node, removes the last recorded samples and recomputes its means; an append-only `stats_voids` row records the reason. Alerts are buffered and flushed once at the next step boundary as user-role messages whose `source` marks `tree-plan`; a cooldown (`DSH_TREE_HOOK_COOLDOWN_STEPS`, default 20) prevents repeats per trigger. Tiers `info | notice | alert` change wording and length only. Executable hooks and the completion-timing distillation prompt are deferred to R3.5 (explicit opt-in, timeout, trust rules).
-
-**Accepted when**: the cooldown blocks a duplicate; an externally changed book produces a notice; a batch completion attributes the segment's tokens across the completed nodes; a session whose observed cost stays within 1.5× expected produces no notice; no trigger mutates state or blocks a completion.
+**Accepted when**: the cooldown blocks a duplicate; an externally changed book produces one notice; no trigger mutates the plan or blocks a completion; hooks are off with `DSH_TREE_HOOKS=0`.
 
 ### R4 — write-back and bloat control (planned)
 
@@ -113,19 +105,17 @@ A declaration tool `plan_stats_void [node] [count] --reason` resets the pending 
 
 **Accepted when**: write-back round-trips through the book with a git commit; project facts are rejected; oversized nodes warn instead of truncating silently.
 
-### R5 — conditional text (separate filter, planned)
+### R5 — conditional text (removed 0.4.3)
 
-Book text may carry condition-prefixed lines; a filter removes lines whose condition is false before the plugin reads the text. Conditional text does not count against the node character cap.
-
-**Accepted when**: the same book with two different conditions produces two different views; unfiltered text is unchanged.
+Conditional `#if` text, domain-key declarations and `plan_conditions` were implemented in private 0.4.1 and removed in 0.4.3. Reason: putting session-dependent information into static book templates made the feature neither guidance nor a memory system; session-specific facts belong in plan nodes, session state, or handover documents. The book is guidance only. This section is kept so the decision is not re-litigated.
 
 ### R7 — session persistence and branch inheritance (implemented 2026-12-03, SQLite 2026-12-04)
 
 **Same-session recovery.** Plans live in SQLite (`DSH_TREE_DB`, default `~/.dsh/tree-plan/tree-plan.db`) and are restored after a plugin reload or crash of the same session. `DSH_TREE_STORE=json` restores the previous file-snapshot behavior. It is cache, not a document; a new session starts from the book; restore is strictly keyed by session id.
 
-**Branch inheritance.** A seeded (forked) session inherits automatically when the fork's inherited message prefix contains a saved snapshot's fingerprint: snapshots store the last few message ids of their session; the child searches the inherited prefix for a contiguous run, the longest match wins, and no match starts from the book. The copy records `inheritedFrom.auto`, recomputes `⚠stale`, and `plan_reset` can discard it. The match reads DSH's deprecated synchronous event API; if that API is unavailable the auto path does not run (no guessing) and `plan_inherit <source-session-id> [force]` remains the explicit fallback. No DSH host change; no reading of other plugins' databases; no time-window heuristic.
+**Branch inheritance.** A seeded (forked) session inherits automatically when the fork's inherited message prefix contains a saved snapshot's fingerprint: snapshots store the last few message ids of their session; the child searches the inherited prefix for a contiguous run, the longest match wins, and no match starts from the book. The copy records `inheritedFrom.auto`, recomputes `⚠stale`, and `plan_reset` can discard it. The match reads DSH's deprecated synchronous event API; if that API is unavailable the auto path does not run (no guessing) and the session starts from the book. There is no explicit cross-session copy tool. No DSH host change; no reading of other plugins' databases; no time-window heuristic.
 
-Accepted when: reload restores done/cursor; a missing/corrupt snapshot falls back to the book; a matching fingerprint copies done/cursor and provenance; a non-matching/throwing prefix starts empty; an explicit inherit without `force` fails when the target has done nodes; no cross-session merge happens implicitly.
+Accepted when: reload restores done/cursor; a missing/corrupt snapshot falls back to the book; a matching fingerprint copies done/cursor and provenance; a non-matching/throwing prefix starts empty; no cross-session merge happens implicitly.
 
 ### R6 — compression-aware views (planned)
 
@@ -147,18 +137,11 @@ Distant completed subtrees are summarized rather than inlined; the view names th
 - UI-side plan editing (jump/edit from the sidebar) — deferred.
 - Storing secrets or private user data in books.
 
-## Open design: storage and domain books (2026-12-04, proposed)
+## Storage (implemented) and removed directions
 
-Not implemented; recorded so later work does not re-litigate direction.
-
-- **Book stays git.** Method trees (and future controlled docs) remain plain-text git files: reviewable, diffable, rollback-able.
-- **Session-side data moves to SQLite.** Plan state (tree + cursors + done + difficulty + hook state), node statistics, and fork lineage indexes go into one embedded `tree-plan.db` (Node 24 `node:sqlite`, no native dependency; path `~/.dsh/tree-plan/tree-plan.db`). The DB is derived/rebuildable cache, never the authority; the book is the authority.
-- **Domain/session books (reserved).** Rows carry `scope` (global/project/session); domain-local notes and proposed nodes live in the DB so they do not pollute the global book.
-- **Domain layer = candidate pool (reserved).** Every node/fact recorded in a project/session scope is by definition a candidate for distillation; no separate "candidate" flag is needed. Provenance is mandatory for every node, global and domain: a global node records its source (SKILL name, URL, book, or "derived from project X"); a domain node records the session, the turn/round, the task, and the evidence; a promotion edge links a domain node to the global node it became. Distillation selects from the domain pool, strips project facts, merges, and promotes via a git commit — or rejects.
-- **Distillation (design only).** After a task completes and all loaded subtrees are done or removed, load a "distillation" tree: collect evidence, identify candidates, strip project facts, merge per separation/aggregation, promote via a git commit or reject. A `step` hook may trigger the reminder; it must not rewrite the book silently.
-- **Revisit triggers:** concurrent session writes causing lost updates; stats needing cross-session queries; lineage needing an index; book above ~1k nodes; any need for domain-scoped books in real use.
-
-Accepted when (when implemented): restart/fork/reload restore identical plans through the DB; concurrent sessions do not lose stats; a fork resolves its parent via the lineage index; the book remains a valid git tree with no session data.
+- **Book stays git.** Method trees remain plain-text git files: reviewable, diffable, rollback-able.
+- **Session-side data in SQLite.** Plans and fork lineage live in `~/.dsh/tree-plan/tree-plan.db` (`node:sqlite`, no native dependency); the DB is derived cache, never the authority. `DSH_TREE_STORE=json` keeps the JSON snapshot fallback.
+- **Removed in 0.4.3 (deliberate non-goals):** domain candidate pools and promotion records; per-node statistics, usage fallback and cost budgets; conditional text and domain-key declarations; controlled documents. Rationale: these depended on mechanisms that were not exercised in real use or mixed session facts into the book. Git history preserves the implementation if the direction is revisited.
 
 ## Change log
 

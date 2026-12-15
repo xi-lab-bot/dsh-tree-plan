@@ -20,8 +20,7 @@ A story is accepted only when its check is executable (a tool call, a test, a pa
 
 **A1 — Know the current step at session start.**
 As an agent starting a task, I want the plan's current step and its "done" guidance without reading a long document, so that my first action is correct.
-Acceptance: if ten turns pass without any plan tool call, one short reminder appears (fresh, forked, and reloaded sessions alike); `plan_status` then shows the path, the current node's full text and the next hint.
-F2 resolved 2026-12-03, refined 2026-12-04: a behaviour-based session-start reminder (10 turns without a plan tool (configurable)) removes reliance on protocol discipline and treats forks uniformly.
+Acceptance: `plan_status` shows the path, the current node's full text and what comes next; there is no session-start reminder (removed in 0.4.3) — the protocol tells the agent to start with `plan_status`.
 
 **A2 — Advance without hunting.**
 As an agent, I want completing a step to move the cursor forward automatically, so that I do not spend rounds finding the next step.
@@ -37,8 +36,7 @@ Acceptance: `plan_load` lists loadable book trees, loads one under a parent, the
 
 **A5 — Continue a forked session from the source plan.**
 As an agent in a forked session, I want to inherit the source session's saved plan, so that a branch does not restart setup.
-Acceptance: `plan_inherit <source-session-id>` copies done marks and cursors, records provenance, recomputes `⚠stale`, and refuses to overwrite a plan with done nodes unless `force:true`.
-Known limitation: the host does not expose the fork parent id, so the source id is explicit (F7).
+Acceptance: a seeded session whose inherited prefix matches a saved fingerprint copies done marks and cursors, records provenance, and recomputes `⚠stale`; no match starts from the book.
 
 **A6 — See only the window I need now.**
 As an agent, I want the injected view limited to the path, past titles, the current text and the next DFS steps within a budget, so that context stays small and the cache prefix stays stable.
@@ -46,7 +44,7 @@ Acceptance: past siblings appear as titles only; the current node is never clipp
 
 **A7 — Recover from a refusal without guessing.**
 As an agent, I want a failed plan call to name the reason and the alternative, so that I can fix it in one round.
-Acceptance: e.g. missing tree → lists loadable trees; clobbering without force → says `force:true`; wrong cursor → names the active cursor.
+Acceptance: e.g. missing tree → lists loadable trees; unexpanded parent → says `plan_status` or `plan_goto`; wrong cursor → names the active cursor.
 
 ### Principal
 
@@ -94,7 +92,7 @@ Acceptance: `title_zh`/`text_zh` on the same object; missing translation falls b
 | R1 ids/batch/cursors/load | A2, A3, A4 | tests, smoke | pass; cross-parent batch default documented |
 | R2 sidebar | P1, P2, P3 | endpoint verified; screenshots; no client unit tests | pass visually; client boot regression risk (F8) |
 | R2.5 window/timing | A6 | window.test 5 cases | pass; budget never exercised end-to-end on a large book (F9) |
-| R7 persistence/inherit | A5, P5 | 36 tests incl. inherit | pass; manual id, no TTL (F6/F7) |
+| R7 persistence/inherit | A5, P5 | 48 tests incl. auto-inherit | pass; deprecated event-read API, no TTL (F6/F7) |
 | i18n | P3, C2 | i18n tests | partially — software-build/task-dispatch have no zh fields (F5) |
 | Privacy / no network | P4 | docs only; no runtime test | pass by inspection; weak evidence (F11) |
 
@@ -103,12 +101,12 @@ Acceptance: `title_zh`/`text_zh` on the same object; missing translation falls b
 | id | severity | finding | action |
 | --- | --- | --- | --- |
 | F1 | process | No user stories existed; requirements were feature-shaped. | fixed by this document |
-| F2 | high | A fresh session had no plan until a plan tool was called; R0 says "session starts with the root tree". | fixed 2026-12-03; refined 2026-12-04: behaviour-based reminder after 10 turns without a plan tool (configurable), uniform for fresh/fork/reload |
+| F2 | high | A fresh session had no plan until a plan tool was called; R0 says "session starts with the root tree". | resolved by the protocol telling the agent to call `plan_status`; startup reminder removed in 0.4.3 |
 | F3 | medium | Docs drift: header status, R2.5 "implementation pending", R2 acceptance still described the removed cursor list, R7 absent. | fixed in requirements doc |
 | F4 | medium | Book drift: task-dispatch told the agent to use removed `plan_writeback`; live root r4/r4-2 referenced an unimplemented "workspace derivation". | fixed in the live book |
 | F5 | medium | `software-build` (15 nodes) and `task-dispatch` (9 nodes) have zero zh fields; the 中 toggle shows English for the agent's own operating books. | pending translation |
 | F6 | low | Snapshots accumulate per session (currently 4 files / 36 KB); no TTL/list/clean command. | add `plan_snapshot` list/clean later |
-| F7 | low | Fork auto-inherit relies on a deprecated synchronous event read and matches message-id fingerprints. | documented; if the API disappears, auto-inherit is dropped (explicit `plan_inherit` remains) |
+| F7 | low | Fork auto-inherit relies on a deprecated synchronous event read and matches message-id fingerprints. | documented; if the API disappears, auto-inherit is dropped and the session starts from the book |
 | F8 | medium | Bundle load failures are silent (no tools, no protocol) and were observed twice; nothing surfaces it. | add post-install verification to README + doctor note |
 | F9 | low | Kernel window budget is covered by unit tests but never exercised end-to-end on a large book; later-sibling text may dominate the budget. | add a large-book budget test |
 | F10 | low | No cache-hit measurement story; prefix stability is argued, not measured. | decide whether to measure (acp_cache) in the pilot |

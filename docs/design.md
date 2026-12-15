@@ -17,7 +17,7 @@ change, and is not a project-management artifact.
 ## Model
 
 - **Tree**: one live tree per session, created from the book's `root.json` on first use.
-- **Node**: `{id, title, text, children?, task?, done?, stats?}`. A node with children
+- **Node**: `{id, title, text, children?, task?, done?}`. A node with children
   is a step; a leaf is guidance. Ids are unique and colon-free; tools address ids.
 - **Cursor**: a `{node, expanded[]}` position; exactly one cursor is active. Multiple
   cursors allow parallel branches.
@@ -44,7 +44,7 @@ change, and is not a project-management artifact.
 | Event | Injected? | What |
 |---|---|---|
 | First `plan_status` | yes | root window as a tool result |
-| Any plan write (`complete`, `goto`, `load`, `cursor`, `reset`, `inherit`, `refresh`) | yes, once | window for the next step/batch |
+| Any plan write (`complete`, `goto`, `load`, `cursor`, `reset`, `refresh`) | yes, once | window for the next step/batch |
 | Ordinary tool calls, turns without a plan action | no | — |
 | Sidebar polling | client only | HTTP read; never enters the conversation |
 | After a fold removed the last view | at next plan call | rebuild the window |
@@ -70,14 +70,14 @@ completion gate and tree-safety rules.
 
 ## Persistence and branch inheritance
 
-- Snapshot at `~/.dsh/tree-plan/sessions/<session-id>.json`; cache, never merged.
-- `plan_inherit <source-session-id> [force]` copies the latest saved plan and records
-  `inheritedFrom`; refuses to clobber done work unless forced.
+- Session state is restored from SQLite (`~/.dsh/tree-plan/tree-plan.db`) or JSON snapshots
+  (`~/.dsh/tree-plan/sessions/<session-id>.json`); cache, never merged.
 - Seeded sessions inherit by content fingerprint: each snapshot stores its last
   message ids; a fork's inherited prefix is searched for a contiguous run (longest
   wins; no match starts empty). If DSH's deprecated synchronous event read is
-  unavailable, auto-inheritance silently does not run; `plan_inherit` is the fallback.
-- Deliberate non-goals: cwd/time heuristics and reading other plugins' databases.
+  unavailable, auto-inheritance silently does not run and the session starts empty.
+- Deliberate non-goals: explicit cross-session copy, cwd/time heuristics and reading
+  other plugins' databases.
 
 ## Operational notes
 
@@ -88,7 +88,7 @@ completion gate and tree-safety rules.
   `DSH_TREE_AGENT_LANG` selects what the agent reads, `DSH_TREE_USER_LANG` the panel
   default (toggle `中 / EN`). Missing translations fall back to the canonical string.
   The protocol and tool descriptions stay English (they are prompt scaffolding).
-- **Storage**: SQLite for plans/stats/lineage/domain; book stays plain git. Failure
+- **Storage**: SQLite for plans and fork lineage; book stays plain git. Failure
   posture and rollback are in `README.md`.
 
 ## Non-goals
@@ -97,5 +97,5 @@ completion gate and tree-safety rules.
 - Project-specific trees: project facts live in project docs, not the book.
 - UI-side plan editing; the sidebar panel is read-only.
 - Durable session state or per-turn plan snapshots.
-- Executable hooks, write-back, conditional text, compression-aware views: deferred
-  (R3.5, R4, R5, R6) and not part of the current contract.
+- Executable hooks, write-back, controlled documents, compression-aware views: not
+  part of the current contract.

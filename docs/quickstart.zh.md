@@ -62,9 +62,8 @@ plan_load tree: "requirements"
 
 ## 6. 状态怎么理解
 
-- 树只在**内存**里，会话结束即失；重启是新的根。
+- 树是会话状态（内存 + 会话快照，插件重载可恢复）；新会话从书根开始。
 - 书在运行时**只读**；要改通用指引，改 JSON 并像代码一样提交。
 - `plan_cursor` 提供并行分支：同时只有一个活动游标，其余搁置。
-- `DSH_TREE_ALLOW_COMPLETE_UNEXPANDED=1` 是唯一例外开关，放宽“父节点必须展开”的规则；除非做自动化，别开。
 
 下一步： [cookbook.zh.md](cookbook.zh.md)，讲怎么写一本 Agent 真会照着做的书。

@@ -13,6 +13,6 @@ These are the few hard limits the code enforces. Each one exists to stop a speci
 | 7 | At runtime the book is read-only. `plan_load` accepts a book tree name only — not a file path. | Editing reusable guidance mid-task, or loading unreviewed JSON. |
 | 8 | The view clips long sibling text but never the current node's text. | The active step's guidance disappearing from context. |
 
-The only switch is `DSH_TREE_ALLOW_COMPLETE_UNEXPANDED=1`, which relaxes boundary 3 for narrow automation. Nothing else is configurable.
+No switch relaxes boundary 3. Other settings (reminder hooks, storage) do not change these boundaries.
 
 Two host rules still apply on top, and they are not plugin limits: a view is not evidence (acceptance needs real artifacts), and completing a node is not authorization (side effects still need the user's confirmation).

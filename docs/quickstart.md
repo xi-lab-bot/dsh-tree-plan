@@ -65,9 +65,8 @@ This attaches the subtree under the cursor node; its root becomes a task boundar
 
 ## 6. Know what state means
 
-- The tree is **in memory**, for this session only. A restart starts a fresh root.
+- The tree lives in the session (in memory, with a per-session snapshot for reloads); a new session starts from the book root.
 - The book is **read-only** at runtime. To change reusable guidance, edit the JSON and commit it like code.
 - `plan_cursor` gives you parallel branches: one active cursor at a time, others shelved.
-- `DSH_TREE_ALLOW_COMPLETE_UNEXPANDED=1` is the only escape hatch; it relaxes the "parent must be expanded" rule. Leave it off unless you are automating.
 
 Next: [cookbook](cookbook.md) for writing books that agents actually follow.

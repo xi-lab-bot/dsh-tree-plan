@@ -21,6 +21,9 @@ Long-running agent work fails in predictable ways: the agent skips alignment, fo
 
 ## Status
 
+> Versioning: private work bumps the patch number (`0.4.3`, `0.4.4`, …); a public
+> release bumps the minor number (`0.5.0`).
+
 Early but usable. The core is deliberately small:
 
 - one live tree per session, kept **in memory** (a plan is a working aid, not a document);
@@ -31,10 +34,10 @@ Early but usable. The core is deliberately small:
 - a static protocol section injected into the system prompt, so the context prefix stays cache-stable; views are returned as tool results at the tail;
 - a read-only sidebar panel (R2) showing exactly what is injected, plus the live tree/cursors/books;
 - bilingual books with independent agent and user languages (`DSH_TREE_AGENT_LANG`, `DSH_TREE_USER_LANG`);
-- usage fallback (10 turns without a plan tool, configurable), and automatic plan inheritance for fork/branch sessions (message-id fingerprint, no host changes);
+- automatic plan inheritance for fork/branch sessions (message-id fingerprint, no host changes);
 - `npm run doctor` to validate book trees (shape, ids, bilingual fields, internal refs).
 
-Built-in reminders (0.3.18): a usage fallback (10 turns without a plan call → one gentle hint) and a cost-budget hook that only applies to books marked `stats: true` (currently `software-build` and `debugging`). `plan_stats_void` declares a mis-attributed stretch void (pending stretch + optional recorded samples; append-only audit). Text only, never blocking; hooks are pluggable on `step` / `tool` points (`registerHook`). Not implemented yet: executable hooks, write-back of distilled experience into the book, conditional text filtering, compression-aware views. See `docs/requirements-and-acceptance.md` for the phased requirements and `docs/design.md` for the mechanism.
+Built-in reminders: a book-changed hook (the book files changed on disk → one gentle notice at the next step boundary). Text only, never blocking; hooks are pluggable on `step` / `tool` points (`registerHook`). Not implemented: executable hooks, write-back of distilled experience into the book, conditional text, controlled documents. See `docs/requirements-and-acceptance.md` for the phased requirements and `docs/design.md` for the mechanism.
 
 ## Failure posture and rollback
 
@@ -48,14 +51,14 @@ never corrupts plan state.
 - **Storage** — if `~/.dsh/tree-plan/tree-plan.db` is corrupt, it is moved to
   `tree-plan.db.corrupt-<timestamp>` (never deleted), `plan_status` reports the
   fallback, and snapshots continue in JSON. If `node:sqlite` is unavailable, the
-  plugin starts in JSON mode silently (`DSH_TREE_STORAGE=json` forces it).
+  plugin starts in JSON mode silently (`DSH_TREE_STORE=json` forces it).
 - **Book** — an invalid or missing tree never crashes a session: `plan_load`
   returns an error with the tree name, `plan_refresh` re-reads text from the book
   and keeps structure/done/cursors.
 - **Rollback** — `dsh plugin remove` then install the previous version tarball;
   the book is plain git (`~/.dsh/tree-book`), session snapshots are under
   `~/.dsh/tree-plan/sessions/`, and a newer database can be quarantined by
-  starting with `DSH_TREE_STORAGE=json` if a downgrade refuses the schema.
+  starting with `DSH_TREE_STORE=json` if a downgrade refuses the schema.
 
 ## Compatibility
 
@@ -84,9 +87,9 @@ The exact source file and pinned version for each book are listed in [`docs/sour
 
 **A book JSON is broken.** `plan_load` reports `is not valid JSON` or `invalid shape` with the file path; run `npm run doctor` (or `node scripts/doctor.js --dir <trees-dir>`) to see every problem at once.
 
-**Fork inheritance did not happen.** Only seeded sessions inherit, and only when the fork's inherited messages match a saved snapshot's last message ids (a plain restart starts empty). Use `plan_inherit <source-session-id>` explicitly; if the deprecated event-read API is missing, the plugin deliberately does not guess.
+**Fork inheritance did not happen.** Only seeded sessions inherit, and only when the fork's inherited messages match a saved snapshot's last message ids (a plain restart starts empty). If the deprecated event-read API is missing, the plugin deliberately does not guess.
 
-**Where is the plan stored?** In memory; a per-session recovery snapshot exists at `~/.dsh/tree-plan/sessions/<session>.json` (override with `DSH_TREE_STATE_DIR`). It is a cache for reloads, not a document: `plan_reset` discards it and archives the previous file as `.old`.
+**Where is the plan stored?** In memory; a per-session recovery snapshot survives reloads (SQLite at `~/.dsh/tree-plan/tree-plan.db` by default, or JSON files under `~/.dsh/tree-plan/sessions/` in JSON mode, override `DSH_TREE_STATE_DIR`). It is a cache for reloads, not a document: `plan_reset` discards it and archives the previous snapshot as `.old`.
 
 ## Sidebar panel
 
@@ -132,7 +135,7 @@ The book is a plain folder of JSON trees, meant to be versioned with git:
 - Set `DSH_TREE_BOOK` to use a different book location.
 - `root.json` must exist when a session starts; a missing root raises a clear error.
 - Starter books live in [`examples/books/`](examples/books/); copy them to `~/.dsh/tree-book/trees/` to try the plugin. They are English digests of widely used skills with Chinese variants (`title_zh`/`text_zh`), so the same tree reads in either language - see [`docs/sources.md`](docs/sources.md) for what was taken from where.
-- The plan's session state is not persisted: reloading the plugin (or restarting DSH) starts a fresh tree. The book is the durable part.
+- The book is the durable part; the session state is a snapshot that survives a plugin reload (see below).
 
 ## Session state and recovery
 
@@ -140,11 +143,11 @@ The plan lives in the session, not in a document. To survive a plugin reload or 
 
 **Branch/fork sessions.** A seeded session (DSH fork/branch) gets no parent id from the host header. Auto-inheritance matches **content, not time**: each snapshot stores a fingerprint (the last few message ids of its session); at the first tool call a seeded session reads the messages inherited from its fork prefix and looks for a snapshot whose fingerprint appears there as a contiguous run. The longest match wins; no match means the session starts from the book. The copy records `inheritedFrom.auto` and recomputes `⚠stale`; disable the whole feature with `DSH_TREE_AUTO_INHERIT=0`.
 
-This uses DSH's synchronous session-event read, which is marked deprecated. If that API is missing or throws, auto-inheritance is skipped entirely - it never falls back to guessing; use `plan_inherit <source-session-id>` explicitly instead (it refuses to replace a plan with done nodes unless you pass `force:true`). Inheritance is always the latest saved state; there is no per-turn history to restore a historical branch point.
+This uses DSH's synchronous session-event read, which is marked deprecated. If that API is missing or throws, auto-inheritance is skipped entirely - it never falls back to guessing; the session starts from the book. Inheritance is always the latest saved state; there is no per-turn history to restore a historical branch point.
 
 ## SQLite storage
 
-Session-side data (plans, per-node statistics, fork lineage) is stored in one SQLite database at `~/.dsh/tree-plan/tree-plan.db` (override with `DSH_TREE_DB`). The tree book stays plain-text git; the database is session/derived data and can be deleted without losing the book. Plans are kept forever; the plugin warns when the file grows large instead of deleting anything.
+Session-side data (plans and fork lineage) is stored in one SQLite database at `~/.dsh/tree-plan/tree-plan.db` (override with `DSH_TREE_DB`). The tree book stays plain-text git; the database is session/derived data and can be deleted without losing the book. Plans are kept forever.
 
 `DSH_TREE_STORE=json` opts back into the 0.3.x JSON snapshots. If `node:sqlite` is unavailable, the plugin falls back to JSON automatically (one warning).
 
@@ -156,11 +159,13 @@ All settings are environment variables, read at plugin load; defaults work with 
 | --- | --- | --- |
 | `DSH_TREE_BOOK` | `~/.dsh/tree-book` | Book folder containing `trees/*.json`. |
 | `DSH_TREE_VIEW_BUDGET` | `4200` | Max characters of sibling text in a view; the current node's text is never clipped. |
-| `DSH_TREE_ALLOW_COMPLETE_UNEXPANDED` | unset (deny) | `1` allows completing a parent whose children were never shown. Intended for narrow automation only. |
 | `DSH_TREE_AGENT_LANG` | `en` | Language the agent reads the book guidance in (`en` or `zh`). |
 | `DSH_TREE_USER_LANG` | `zh` | Default language of the sidebar panel (`zh` or `en`); the panel has a 中/EN toggle. |
-| `DSH_TREE_USAGE_WARN_TURNS` | `10` | Turns without any plan tool before one reminder; any plan call resets it. |
-| `DSH_TREE_NEXT_HINT` | unset (off) | `1` adds a "what to do next" hint to tool results and the sidebar. Off by default: the plan should not nudge a free agent. Can also be enabled with `{"nextHint": true}` in `<bookDir>/settings.json`. |
+| `DSH_TREE_HOOKS` | on | `0` disables the built-in reminder hooks. |
+| `DSH_TREE_HOOK_COOLDOWN_STEPS` | `20` | Steps between repeats of the same hook reminder. |
+| `DSH_TREE_STORE` | `sqlite` | `json` forces the JSON snapshot fallback. |
+| `DSH_TREE_DB` | `~/.dsh/tree-plan/tree-plan.db` | SQLite database path. |
+| `DSH_TREE_STATE_DIR` | `~/.dsh/tree-plan/sessions` | JSON snapshot directory (JSON mode). |
 
 ## Docs
 
@@ -186,11 +191,9 @@ Read-only checks: JSON shape, unique ids, no `:` in ids, non-empty titles, bilin
 | `plan_complete` | Complete the active cursor's node. Batch form: `nodes: [leaf, parent, ...]` completes a chain in one call (each target must be the current cursor; the whole batch is rolled back on failure). A parent requires each child's text to have been read at least once (expanded in any cursor) and the node to be expanded; children need not be done. Advances to the next sibling, else ascends to the parent. Stops at a loaded-subtree root (task boundary). |
 | `plan_goto` | Move the active cursor to any node without changing completion. |
 | `plan_cursor` | Manage cursors: `new` (create shelved), `delete`, `activate` (one at a time), `shelve`. |
-| `plan_load` | Load a reusable tree from the book under a node (default: active cursor's node). The loaded root becomes a task boundary; the cursor does not enter it automatically. |
-| `plan_books` | Cold-start discovery: no arg lists the compact catalog (id + title + clipped trigger); a tree id returns that book's trigger and top-level sections. |
-| `plan_inherit` | Copy another session's last saved plan (fork/branch aid); refuses to overwrite a plan with done nodes unless `force:true`. |
-| `plan_stats_void` | Declare a mis-attributed stretch void (e.g. switched tasks without moving the cursor): resets the pending stretch and optionally removes recorded samples for one node; append-only audit. |
-| `plan_domain_save` / `plan_domain_load` / `plan_promote` | Domain candidate pool: save a de-project-ized tree, load it, record merge/reject decisions. SQLite storage required. |
+| `plan_load` | Without arguments, list the book trees (id, title, one-line when-to-load trigger). With a tree id, load that reusable tree from the book under a node (default: active cursor's node). The loaded root becomes a task boundary; the cursor does not enter it automatically. |
+| `plan_refresh` | Re-read title/text for every node from its book source, keeping structure, done marks and cursors; use after the book was corrected. |
+| `plan_reset` | Discard this session's plan and its snapshot, then rebuild the root plan from the book. |
 
 Node ids are the strings shown in `[brackets]` in the view. Titles may repeat; tools address only ids.
 

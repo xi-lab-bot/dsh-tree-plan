@@ -28,8 +28,7 @@ These existed in earlier drafts and are **not** part of the model:
 - **`src` provenance** — only needed for write-back, which is deferred (R3).
 - **File-based tree loading** (`source=file`) — project-specific plans belong to the project's own tracking, not to this plugin.
 - **`plan_prune`** — pruning is a project-management action; the plan is cheap and session-scoped, start a new session instead.
-- **Session state persistence** — the plan is a working aid; the book is the durable artifact.
-- **Hooks** (R3), **write-back/bloat limits** (R4), **conditional text** (R5), **compression-aware views** (R6) — designed, not implemented. Conditional text is a separate filter; the plugin only reads already-filtered text. The view window and injection timing are R2.5 (designed 2026-12-02).
+- **Write-back/bloat limits** (R4), **compression-aware views** (R6) — not implemented. The view window and injection timing are R2.5 (designed 2026-12-02).
 
 ## Terms from the original design
 
@@ -37,8 +36,7 @@ These existed in earlier drafts and are **not** part of the model:
 | --- | --- |
 | 根树 / 子树 | root tree / tree loaded from the book (`plan_load`) |
 | 指引 / 提示 | `node.text` |
-| 钩子 | R2 (deferred) |
-| 写回 / 沉淀 | R3 (deferred) |
-| 膨胀限制 | R3 (deferred) |
-| 条件文本 / 过滤 | R4 (separate filter) |
+| 钩子 | `step`/`tool` 钩子点（内置 book 提醒） |
+| 写回 / 沉淀 | deferred |
+| 膨胀限制 | deferred |
 | 多任务 / 切换 | multiple cursors + `plan_goto` |

@@ -12,14 +12,14 @@
 
 早期可用。核心刻意很小：
 
-- 每个会话一棵树，**只存在内存**（计划是工作辅助，不是文档）；
+- 每个会话一棵树，**以内存为主**（计划是工作辅助，不是文档），完成状态与游标有会话快照以便重载恢复；
 - 节点可以有子节点；有子节点是“步骤”，叶子是“指引”；
 - 完成支持单个与批量（叶子 → 父节点），游标自动前进；
 - 多游标（新建/激活/搁置/删除）用于并行分支；
 - 可复用子树从 Git 管理的**书**（`~/.dsh/tree-book/trees/*.json`）按需载入；
 - 协议文本作为一段静态 system prompt，视图只作为工具结果出现在末尾，尽量少破坏缓存。
 
-尚未实现：钩子、写回、条件文本、压缩联动（见 `docs/design.md`）。
+内置提醒：书文件在磁盘上变更时，在下一个步边界给一条提示（只提示不阻断，可在 `step`/`tool` 点扩展）。未实现：可执行钩子、写回、条件文本、受控文档、压缩联动（见 `docs/design.md`）。
 
 ## 安装
 
@@ -51,7 +51,9 @@ dsh plugin --profile <你的 profile> add /path/to/dsh-tree-plan
 | `plan_complete` | 完成当前游标节点；支持 `nodes` 批量 |
 | `plan_goto` | 移动游标，不改完成状态 |
 | `plan_cursor` | 多游标：new/delete/activate/shelve |
-| `plan_load` | 从书载入子树，根成为任务边界 |
+| `plan_load` | 无参数列出书树；给 tree 时从书载入子树，根成为任务边界 |
+| `plan_refresh` | 从书重读标题/正文，保留结构与完成状态 |
+| `plan_reset` | 丢弃本会话计划，从书重建根计划 |
 
 ## 配置
 
@@ -59,7 +61,9 @@ dsh plugin --profile <你的 profile> add /path/to/dsh-tree-plan
 | --- | --- | --- |
 | `DSH_TREE_BOOK` | `~/.dsh/tree-book` | 书的位置 |
 | `DSH_TREE_VIEW_BUDGET` | `4200` | 视图里同级正文的字符上限；当前节点永不裁剪 |
-| `DSH_TREE_ALLOW_COMPLETE_UNEXPANDED` | 未设置 | `1` 放宽“父节点必须展开”的规则，仅用于自动化 |
+| `DSH_TREE_HOOKS` | 开 | `0` 关闭内置提醒钩子 |
+| `DSH_TREE_HOOK_COOLDOWN_STEPS` | `20` | 同一提醒重复的最小步数间隔 |
+| `DSH_TREE_STORE` | `sqlite` | `json` 强制使用 JSON 快照回退 |
 
 ## 隐私
 
@@ -102,5 +106,5 @@ MIT
 - **装好后侧栏没有 Tree Plan**：刷新页面一次（客户端包在页面加载时注册）；标签存在但为空时，先调用 `plan_status`。
 - **`No tree "x" in the book`**：书在 `~/.dsh/tree-book/trees/`；可从 `examples/books/` 复制，或设置 `DSH_TREE_BOOK`；报错会列出可加载的树。
 - **书 JSON 坏了**：`plan_load` 会报 `is not valid JSON` / `invalid shape` 并给出文件路径；运行 `npm run doctor` 一次看全。
-- **fork 没有自动继承**：只有 seeded 会话、且继承前缀与快照的消息 id 指纹匹配时才继承；普通重启从空计划开始。也可显式 `plan_inherit <源会话 id>`。
-- **计划存在哪**：内存中；每个会话另有一份恢复快照 `~/.dsh/tree-plan/sessions/<会话>.json`（可用 `DSH_TREE_STATE_DIR` 覆盖）。它是缓存不是文档，`plan_reset` 会丢弃并把旧文件存成 `.old`。
+- **fork 没有自动继承**：只有 seeded 会话、且继承前缀与快照的消息 id 指纹匹配时才继承；普通重启从空计划开始（事件读取接口不可用时自动继承不运行，不会猜测）。
+- **计划存在哪**：内存中；重载时从会话快照恢复（默认 SQLite `~/.dsh/tree-plan/tree-plan.db`，JSON 模式为 `~/.dsh/tree-plan/sessions/<会话>.json`，可用 `DSH_TREE_STATE_DIR` 覆盖）。它是缓存不是文档，`plan_reset` 会丢弃并把旧快照存成 `.old`。

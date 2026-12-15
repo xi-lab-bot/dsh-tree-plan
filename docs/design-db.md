@@ -1,72 +1,48 @@
-# Storage design: session data in SQLite (proposal)
+# Storage design: session data in SQLite
 
-Status: proposed 2026-12-04; storage implemented 0.3.4 (plans, stats, lineage); domain/provenance layer 0.3.10 (domain_trees + promotions, per-node provenance); `plan_books` catalog 0.3.17–0.3.18; per-book `stats` opt-in 0.3.16. Book stays in git.
+Status: implemented (schema v2). Session-side data lives in one SQLite database;
+the tree book stays plain-text git and is the durable authority.
 
-## 1. What must be stored
-
-| Data | Shape | Read/write pattern | Lifetime |
-|---|---|---|---|
-| Session plan (tree + cursors + done + difficulty + hook state) | one JSON document per session | read once at open; write once per tool call | forever (no time-based deletion) |
-| Node statistics | per (tree, node): samples, mean tokens, mean rounds | read frequently (budget), write per completion | long-lived |
-| Lineage (fork/branch) | session -> parent, fingerprint of inherited prefix | write on session start; read on seeded start | long-lived |
-| Domain notes / candidates | per domain scope, with provenance | write at task end; read during distillation | until promoted/archived |
-| Promotion records | domain node -> global node, decision, evidence | write on distillation; read for audit | permanent |
-| Hook events (optional) | recent triggers | append; read for debugging | short (TTL) |
-
-Constraints: single machine, one human, multiple sessions in one DSH process; Windows and Linux; no network; plugin must install without a native build; the book is the durable authority and must never depend on the DB.
-
-## 2. Principles
-
-1. **Book is truth.** Global method trees stay plain-text git files. The DB is derived/session data and can be rebuilt or discarded without losing the book.
-2. **One file.** `~/.dsh/tree-plan/tree-plan.db`, WAL mode, one writer at a time (SQLite handles locking). No background daemons.
-3. **Transaction = tool call.** Every plan mutation and its stats update commit atomically; a crash leaves the previous consistent state.
-4. **Schema versioned.** `meta.schema_version`; migrations run at open; a newer schema is refused with a clear message rather than guessed.
-5. **No automatic deletion.** Plans are kept forever; growth is surfaced as a reminder (size/latency), never as a silent TTL purge. Time is an unreliable proxy for relevance in human+agent work.
-
-## 3. Schema (v1)
-
-Tables (column definitions live in `lib/storage.js`, the single source):
+## What is stored
 
 | Table | Holds |
-| --- | --- |
-| `meta` | schema version and book fingerprints |
-| `sessions` | session id, cwd, created time, parent session id, inherited-from info |
+|---|---|
+| `meta` | schema version |
+| `sessions` | session id, cwd, created/last-seen time |
 | `plans` | one row per session: tree JSON, cursors JSON, rev, difficulty, hook state |
-| `node_stats` | per (tree, node): samples, mean tokens, mean rounds |
-| `lineage` | session fingerprints (for fork inheritance) |
-| `books` | book catalog rows (tree, name, scope, source) |
-| `domain_trees` | de-project-ized plan copies (candidate pool) with session provenance |
-| `promotions` | audit edges from a domain node to a global node (merge/reject) |
+| `plan_archive` | previous plan payloads discarded by `plan_reset` |
+| `lineage` | session fingerprints (last message ids) for fork inheritance |
 
-The schema is versioned in `meta.schema_version`; migrations run at open.
+These five tables are what `lib/storage.js` creates. `plans` is keyed by session id
+and rewritten per plan write; `plan_archive` is append-only; `lineage` is append-only
+and only read for seeded (forked) sessions.
 
-## 4. Why not the alternatives
+## Principles
 
-- **JSON files (current 0.3.x):** atomic rename is fine at one session, but concurrent sessions overwrite, no index for lineage, scattered files (`sessions/*.json`, `*.stats.json`, `.old`), and no transaction across plan + stats.
-- **Fully relational nodes:** every completion would update a row and every view would join; no requirement queries nodes individually; migration cost high.
-- **KV store:** no SQL for "sessions with done nodes in tree X" or stats aggregation.
-- **Another plugin's database:** coupling, versioning, portability risk.
+1. **Book is truth.** Method trees stay plain-text git files. The database is
+   session data and can be deleted without losing the book.
+2. **One file.** `~/.dsh/tree-plan/tree-plan.db`, WAL mode, no background daemons.
+3. **Transaction = tool call.** A plan write commits once; a crash leaves the
+   previous consistent state, and a corrupt file is moved aside (never deleted)
+   before the JSON fallback takes over.
+4. **Schema versioned.** `meta.schema_version`; a newer schema is refused with a
+   clear message rather than guessed.
+5. **No automatic deletion.** Plans are kept; growth is surfaced as a notice, not
+   a silent TTL purge.
 
-## 5. Forward simulation
+## Why not the alternatives
 
-**Week 1.** ~50 sessions; `plans` tens of KB, `node_stats` a few hundred rows; file < 2 MB. Tool calls pay one commit; view latency unchanged. Restarts become invisible. Fork inheritance becomes a single indexed query instead of a directory scan.
+- **JSON files:** atomic rename works for one session, but concurrent sessions
+  overwrite and there is no index for fork lineage. Kept as the `DSH_TREE_STORE=json`
+  fallback (and for read-only file browsing).
+- **Fully relational nodes:** every completion would update rows and every view
+  would join; the plan is read as one tree document, so the tree is stored as JSON.
+- **KV store:** no SQL for lineage lookup and no multi-table transaction.
+- **Another plugin's database:** coupling and portability risk.
 
-**Month 1.** ~500 sessions; plans grow to ~5–20 MB and are kept (no TTL: with human+agent collaboration, wall-clock time is not a reliable relevance proxy; automatic deletion was rejected). The plugin watches its own footprint: when the DB passes a size threshold (e.g. 200 MB) or an open takes noticeably long, it emits one `db_size` notice suggesting export/archive — a reminder, not a cleanup. DB backup = copy one file. First schema migration will likely appear (e.g., a `scope` column on books); migration at open is a few lines.
+## Forward notes
 
-**Year 1.** ~5k sessions, stats maybe 50k rows, DB tens of MB (hundreds if never archived); SQLite still instant for per-session reads, and growth is visible through the size notice rather than silent.
-
-**Concurrency.** Two DSH windows in one profile share one DB; WAL serializes writes; on busy/locked the tool continues with in-memory state and retries persistence on the next call, so a storage hiccup never breaks the plan. Multi-host has separate DBs; lineage across hosts is not attempted.
-
-**What gets better:** stats stop losing updates, so the budget reminder becomes trustworthy; domain candidates and promotions gain a queryable audit trail; cleanup is a `DELETE`, not archaeology; the plugin's footprint is one file.
-
-**What gets riskier:** the DB can become a shadow document (hand edits). Mitigations: no UI writes, read-only panel access, `db_export` to JSON, and the rule that nothing in the DB is required to read the book. Corruption is recoverable by deleting the DB (lose session recovery, not the book).
-
-## 6. Migration from 0.3.x
-
-On first open: read `~/.dsh/tree-plan/sessions/*.json` + `*.stats.json`, insert rows, rename the old directory to `sessions.bak-<date>` (kept one release, then deleted). If `node:sqlite` is unavailable (old Node), fall back to JSON and log one notice — degrade, never fail.
-
-## 7. Decisions and remaining questions
-
-1. **Retention: forever.** Time-based deletion rejected; growth handled by a size/latency notice suggesting export/archive.
-2. **One DB with `scope`.** Domain/session rows live in the same file; per-project DB files would reintroduce scatter.
-3. **Engine: built-in `node:sqlite` first, no network download.** This mirrors the strongest ecosystem precedent: billion-context resolves built-in `node:sqlite` (Node >= 22.5) first, then a host-provided `better-sqlite3`, then an optional self-download, with MySQL as a separate backend. For tree-plan v1: use `node:sqlite`; if unavailable, fall back to the 0.3.x JSON snapshots and log one notice. A host `better-sqlite3` adapter can be added behind the same storage interface; no self-download.
+Plans grow with sessions; when the file passes a size threshold the plugin should
+remind the user to archive/export (a notice, not a cleanup). Backup is copying one
+file. Multi-host setups have separate databases; lineage across hosts is not
+attempted.
